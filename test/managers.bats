@@ -105,6 +105,79 @@ Choose 1-2 [1]: '
     assert_output --partial 'picked macports'
 }
 
+@test "Homebrew supports macOS 15 or later on Apple silicon only" {
+    local version
+    for version in 15.0 15.7.2 26.1 27.0; do
+        stub sw_vers "echo $version"
+        run -1 in_script homebrew_unsupported
+    done
+    unsupported_mac 14.7.1 arm64
+    run -0 in_script 'homebrew_unsupported && print -r -- $REPLY'
+    assert_output 'macOS 14.7.1 on Apple silicon'
+    unsupported_mac 26.1 intel
+    run -0 in_script 'homebrew_unsupported && print -r -- $REPLY'
+    assert_output 'macOS 26.1 on Intel'
+}
+
+@test "where Homebrew is unsupported, it's greyed out, and Enter picks MacPorts" {
+    unsupported_mac 13.7.8 arm64
+    use_fake homebrew
+    use_fake macports
+    run -0 answer '\n' 'ui_init; pm_select; print -r -- "picked $opts[manager]"'
+    assert_output --partial $'Both Homebrew and MacPorts are installed. Which one do you want to use?
+  \e[2m1) Homebrew (unsupported)\e[0m
+  2) MacPorts
+Choose 1-2 [2]: '
+    assert_output --partial 'picked macports'
+}
+
+@test "where Homebrew is unsupported, it can still be picked" {
+    unsupported_mac 12.7.6 intel
+    use_fake homebrew
+    use_fake macports
+    run -0 answer '1\n' 'pm_select; print -r -- "picked $opts[manager]"'
+    assert_output --partial 'picked homebrew'
+}
+
+@test "where Homebrew is unsupported, --yes picks MacPorts" {
+    unsupported_mac 26.1 intel
+    use_fake homebrew
+    use_fake macports
+    run -0 in_script 'opts[yes]=1; pm_select; print -r -- $opts[manager]'
+    assert_output macports
+}
+
+@test "where Homebrew is unsupported and neither is installed, it says to install MacPorts" {
+    unsupported_mac 11.7.10 intel
+    run -1 --separate-stderr setup_script
+    assert_stderr "error: neither Homebrew nor MacPorts is installed
+
+Install MacPorts, then run this script again:
+  1. Install Apple's command line tools: xcode-select --install
+  2. Install the MacPorts release for your version of macOS:
+       https://github.com/macports/macports-base/releases/latest"
+}
+
+@test "installing with an unsupported Homebrew warns, and goes on" {
+    unsupported_mac 14.7.1 arm64
+    use_fake homebrew
+    run -0 --separate-stderr setup_script --yes
+    assert_stderr --partial "warning: Homebrew doesn't support macOS 14.7.1 on Apple silicon.
+It may still work"
+    assert_output --partial 'Using Homebrew 4.6.3'
+    run -0 grep -q '^brew install.* yt-dlp' "$FAKE_STATE/calls"
+}
+
+@test "a supported Homebrew doesn't warn, and other actions don't either" {
+    use_fake homebrew
+    run -0 --separate-stderr setup_script --yes
+    refute_stderr --partial warning
+
+    unsupported_mac 14.7.1 arm64
+    run -0 --separate-stderr setup_script --status
+    refute_stderr --partial warning
+}
+
 @test "with both installed and no terminal, it asks for --manager" {
     use_fake homebrew
     use_fake macports

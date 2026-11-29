@@ -108,7 +108,15 @@ ctrl_c_after() {
 
 @test "--dry-run says so in the header" {
     run -0 in_script 'opts[dry_run]=1; ui_init; ui_header'
-    assert_output --regexp '^yt-dlp setup [0-9A-Za-z.-]+ \(dry run: nothing will be changed\)$'
+    assert_output --regexp '^yt-dlp setup [0-9A-Za-z.-]+ \(dry run: nothing will be changed\)
+macOS 26\.1 on Apple silicon$'
+}
+
+@test "the header names the Mac" {
+    stub sw_vers 'echo 11.7.10'
+    stub sysctl 'exit 1'
+    run -0 in_script 'ui_header'
+    assert_line -n 1 'macOS 11.7.10 on Intel'
 }
 
 @test "the log has each command, its output and its status" {

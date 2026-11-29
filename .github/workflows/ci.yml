@@ -42,7 +42,7 @@ jobs:
       matrix:
         include:
           # The oldest zsh each script supports, on Linux: GitHub has no
-          # runners with macOS 12 or 10.15.
+          # runners with macOS 11 or 10.15.
           - name: zsh 5.8 on Linux
             os: ubuntu-latest
             zsh: '5.8'

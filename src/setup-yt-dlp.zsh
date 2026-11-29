@@ -3,7 +3,7 @@
 # setup-yt-dlp: install yt-dlp and its dependencies on macOS with Homebrew
 # or MacPorts, and remove them again with --uninstall.
 #
-# Needs zsh 5.8 or later. macOS 12 Monterey ships 5.8 as /bin/zsh.
+# Needs zsh 5.8 or later. macOS 11 Big Sur ships 5.8 as /bin/zsh.
 #
 # https://github.com/Mahir007/yt-dlp_macos
 
@@ -34,6 +34,9 @@ zmodload zsh/datetime   # EPOCHREALTIME, strftime
 zmodload zsh/zselect    # sleeping for a fraction of a second
 zmodload -F zsh/files b:zf_mkdir b:zf_mv b:zf_rm b:zf_rmdir
 
+# sysctl is in /usr/sbin, which a PATH set by hand can leave out.
+path+=(/usr/sbin)
+
 # The release workflow writes the tag's version here, in the copy it
 # packages.
 typeset -gr SETUP_VERSION=0.0.0-dev
@@ -58,6 +61,22 @@ typeset -gA opts=(
 )
 # The arguments as given, for the log.
 typeset -ga setup_args=()
+
+# The Mac, found by mac_detect: macOS's version, such as 14.7.1, and its
+# chip, "Apple silicon" or Intel.
+typeset -g mac_version='' mac_chip=''
+
+# mac_detect: fill in mac_version and mac_chip, once.
+mac_detect() {
+    [[ -n $mac_chip ]] && return 0
+    mac_version=$(sw_vers -productVersion 2>/dev/null)
+    # Apple silicon has hw.optional.arm64 set to 1, even under Rosetta.
+    if [[ $(sysctl -n hw.optional.arm64 2>/dev/null) == 1 ]]; then
+        mac_chip='Apple silicon'
+    else
+        mac_chip=Intel
+    fi
+}
 
 # ----------------------------------------------------------------------------
 # Output
@@ -93,6 +112,8 @@ ui_header() {
         note=" ${c[dim]}(dry run: nothing will be changed)${c[reset]}"
     fi
     print -r -- "${c[bold]}yt-dlp setup${c[reset]} ${c[dim]}$SETUP_VERSION${c[reset]}$note"
+    mac_detect
+    print -r -- "macOS $mac_version on $mac_chip"
 }
 
 # ui_section TITLE: start a group of steps.
@@ -334,27 +355,41 @@ ui_read() {
     fi
 }
 
-# ui_choose QUESTION CHOICE...: ask which choice to use, and set REPLY to
-# its number. The first choice is the default, used with --yes or on Enter.
+# ui_choose [-d N] [-g N] QUESTION CHOICE...: ask which choice to use, and
+# set REPLY to its number. The default, used with --yes or on Enter, is
+# choice N of -d, or the first. Choice N of -g is greyed out, but can still
+# be chosen.
 ui_choose() {
+    local -i default=1 grey=0
+    while [[ ${1-} == -[dg] ]]; do
+        case $1 in
+            -d) default=$2 ;;
+            -g) grey=$2 ;;
+        esac
+        shift 2
+    done
     local question=$1 answer
     shift
     if (( opts[yes] )); then
-        typeset -g REPLY=1
+        typeset -g REPLY=$default
         return 0
     fi
     print -r -- "$question"
     local -i i
     for (( i = 1; i <= $#; i++ )); do
-        print -r -- "  $i) $argv[i]"
+        if (( i == grey )); then
+            print -r -- "  ${c[dim]}$i) $argv[i]${c[reset]}"
+        else
+            print -r -- "  $i) $argv[i]"
+        fi
     done
     while :; do
-        print -rn -- "Choose 1-$# [1]: "
+        print -rn -- "Choose 1-$# [$default]: "
         if ! ui_read answer; then
             print
             die "no answer given"
         fi
-        [[ -z $answer ]] && answer=1
+        [[ -z $answer ]] && answer=$default
         [[ $answer == <-> ]] && (( answer >= 1 && answer <= $# )) && break
     done
     typeset -g REPLY=$answer
@@ -388,6 +423,27 @@ typeset -grA PM_COMMAND=(homebrew brew macports port)
 # pm_init.
 typeset -g pm_prefix='' pm_version=''
 
+# homebrew_unsupported: succeed if Homebrew doesn't support this Mac, and
+# set REPLY to what it is, such as "macOS 14.7 on Apple silicon". Homebrew
+# supports Apple silicon with macOS 15 or later, its Tier 1 at
+# https://docs.brew.sh/Support-Tiers in November 2026. On other Macs it
+# still runs, but builds few or no bottles for them.
+homebrew_unsupported() {
+    mac_detect
+    if [[ $mac_chip == 'Apple silicon' && $mac_version == <->* ]] && (( ${mac_version%%.*} >= 15 )); then
+        return 1
+    fi
+    typeset -g REPLY="macOS $mac_version on $mac_chip"
+}
+
+# homebrew_warn: warn that Homebrew doesn't support this Mac, if it doesn't.
+homebrew_warn() {
+    homebrew_unsupported || return 0
+    ui_warn "Homebrew doesn't support $REPLY.
+It may still work, but it will likely build packages from source, which
+can take a long time, and Homebrew won't fix problems you run into."
+}
+
 # pm_select: settle opts[manager], asking if both managers are installed.
 pm_select() {
     local -a found=()
@@ -406,19 +462,33 @@ pm_select() {
         if (( ! opts[yes] )) && ! ui_can_ask; then
             die "both Homebrew and MacPorts are installed; choose one with --manager"
         fi
-        ui_choose "Both Homebrew and MacPorts are installed. Which one do you want to use?" \
-            "Homebrew (recommended)" MacPorts
+        local question="Both Homebrew and MacPorts are installed. Which one do you want to use?"
+        if homebrew_unsupported; then
+            ui_choose -d 2 -g 1 "$question" "Homebrew (unsupported)" MacPorts
+        else
+            ui_choose "$question" "Homebrew (recommended)" MacPorts
+        fi
         local -a choices=(homebrew macports)
         opts[manager]=$choices[REPLY]
     else
         ui_error "neither Homebrew nor MacPorts is installed"
-        print -ru2 -- "
+        local homebrew="https://github.com/Homebrew/brew/releases/latest"
+        local macports="https://github.com/macports/macports-base/releases/latest"
+        if homebrew_unsupported; then
+            print -ru2 -- "
+Install MacPorts, then run this script again:
+  1. Install Apple's command line tools: xcode-select --install
+  2. Install the MacPorts release for your version of macOS:
+       $macports"
+        else
+            print -ru2 -- "
 Install one of them, then run this script again:
   1. Install Apple's command line tools: xcode-select --install
   2. Install Homebrew (recommended):
-       https://github.com/Homebrew/brew/releases/latest
+       $homebrew
      or the MacPorts release for your version of macOS:
-       https://github.com/macports/macports-base/releases/latest"
+       $macports"
+        fi
         exit 1
     fi
 }
@@ -1531,7 +1601,8 @@ ${c[bold]}Options:${c[reset]}
   -V, --version         Show the version, then exit
 
 If both Homebrew and MacPorts are installed and --manager isn't given, the
-script asks which one to use, or picks Homebrew with --yes."
+script asks which one to use. With --yes it picks Homebrew, or MacPorts if
+Homebrew doesn't support this Mac."
 }
 
 # cli_fail MESSAGE: report a usage error and exit.
@@ -1687,9 +1758,9 @@ preflight() {
     if (( ! $+commands[sw_vers] )); then
         die "this script only works on macOS"
     fi
-    local version=$(sw_vers -productVersion 2>/dev/null)
-    if [[ $version == <->* ]] && (( ${version%%.*} < 12 )); then
-        ui_warn "macOS $version is older than macOS 12, the oldest version this script supports"
+    mac_detect
+    if [[ $mac_version == <->* ]] && (( ${mac_version%%.*} < 11 )); then
+        ui_warn "macOS $mac_version is older than macOS 11, the oldest version this script supports"
     fi
 }
 
@@ -1718,6 +1789,7 @@ use_manager() {
 cmd_install() {
     state_load
     use_manager
+    [[ $opts[manager] == homebrew ]] && homebrew_warn
     # Run again after installing: ask what to do, unless --yes or the lack
     # of a terminal makes it a repair.
     if state_has_installed && (( ! opts[yes] )) && ui_can_ask; then

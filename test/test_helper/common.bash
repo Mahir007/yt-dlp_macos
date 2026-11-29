@@ -4,7 +4,7 @@
 # shellcheck shell=bash
 
 # The zsh under test. /bin/zsh is what users run; CI on Linux installs
-# zsh 5.8 there to match macOS 12.
+# zsh 5.8 there to match macOS 11.
 ZSH_BIN=${TEST_ZSH:-/bin/zsh}
 
 # The top of the repository, found from this file, so the tests in
@@ -34,7 +34,10 @@ common_setup() {
     export LANG=en_US.UTF-8
     unset LC_ALL LC_CTYPE
 
-    stub sw_vers 'echo 12.7.6'
+    # An Apple silicon Mac on macOS 26, which Homebrew supports, unless a
+    # test says otherwise.
+    stub sw_vers 'echo 26.1'
+    stub sysctl '[[ $* == "-n hw.optional.arm64" ]] && echo 1'
     # macOS has a real osascript in /usr/bin. Without this, the downloader
     # question would be asked on macOS but not on Linux.
     stub osascript 'exit 1'
@@ -48,6 +51,15 @@ common_teardown() {
         echo "zsh warned about a variable created globally:" >&2
         grep 'created globally' <<<"$out" >&2
         return 1
+    fi
+}
+
+# unsupported_mac VERSION intel|arm64: make the Mac one Homebrew doesn't
+# support. On Intel, sysctl doesn't know hw.optional.arm64.
+unsupported_mac() {
+    stub sw_vers "echo $1"
+    if [[ $2 == intel ]]; then
+        stub sysctl 'exit 1'
     fi
 }
 

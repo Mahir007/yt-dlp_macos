@@ -36,15 +36,15 @@ teardown() {
     assert_stderr 'error: this script only works on macOS'
 }
 
-@test "it warns on macOS older than 12" {
-    stub sw_vers 'echo 11.7.10'
+@test "it warns on macOS older than 11" {
+    stub sw_vers 'echo 10.15.7'
     run -0 --separate-stderr in_script preflight
-    assert_stderr 'warning: macOS 11.7.10 is older than macOS 12, the oldest version this script supports'
+    assert_stderr 'warning: macOS 10.15.7 is older than macOS 11, the oldest version this script supports'
 }
 
-@test "it doesn't warn on macOS 12 or later" {
+@test "it doesn't warn on macOS 11 or later" {
     local version
-    for version in 12.0 12.7.6 15.5 26.1; do
+    for version in 11.0 11.7.10 12.7.6 15.5 26.1; do
         stub sw_vers "echo $version"
         run -0 --separate-stderr in_script preflight
         assert_stderr ''
