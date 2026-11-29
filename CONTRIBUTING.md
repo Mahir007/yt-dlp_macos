@@ -20,7 +20,7 @@ The tests run the script with a temporary `HOME` and a `PATH` of only the fakes,
 
 ## zsh 5.8 and 5.7.1
 
-The setup script has to run on zsh 5.8, the version macOS 12 ships, and the standalone script on zsh 5.7.1, the version macOS 10.15 ships. CI runs the tests on Linux with Debian 11's zsh 5.8 package and Debian 10's zsh 5.7.1 package, and on the latest macOS with its own zsh.
+The setup script has to run on zsh 5.8, the version macOS 11 ships, and the standalone script on zsh 5.7.1, the version macOS 10.15 ships. CI runs the tests on Linux with Debian 11's zsh 5.8 package and Debian 10's zsh 5.7.1 package, and on the latest macOS with its own zsh.
 
 zsh 5.7.1 has no `zparseopts -F`, which is why the standalone script parses its options differently.
 

@@ -1,6 +1,6 @@
 name: Install an old zsh
 description: >-
-  Installs Debian's package of zsh 5.8, the version macOS 12 ships, or 5.7.1,
+  Installs Debian's package of zsh 5.8, the version macOS 11 ships, or 5.7.1,
   the version macOS 10.15 ships, as /bin/zsh. GitHub has no runners with
   either macOS.
 

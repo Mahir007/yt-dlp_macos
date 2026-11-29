@@ -28,6 +28,7 @@ standalone_setup() {
 
     # An Intel Mac on macOS 12 unless a test says otherwise. On Intel,
     # sysctl doesn't know hw.optional.arm64.
+    stub sw_vers 'echo 12.7.6'
     stub sysctl 'exit 1'
     # No Rosetta, which `arch -x86_64` needs on Apple silicon.
     stub arch 'exit 1'

@@ -2,7 +2,7 @@
 
 `setup-yt-dlp.zsh` installs [yt-dlp](https://github.com/yt-dlp/yt-dlp) on macOS with Homebrew or MacPorts, along with ffmpeg, deno and the Python packages yt-dlp can use. It can also show what's installed and remove it again.
 
-It needs macOS 12 or later, and Homebrew or MacPorts. For Macs without either, `setup-yt-dlp-standalone.zsh` installs yt-dlp and ffmpeg on their own: see [Without a package manager](#without-a-package-manager).
+It needs macOS 11 or later, and Homebrew or MacPorts. Homebrew supports only Apple silicon Macs with macOS 15 or later. On other Macs the script warns before it uses Homebrew, which may have to build packages from source there. For Macs without either, `setup-yt-dlp-standalone.zsh` installs yt-dlp and ffmpeg on their own: see [Without a package manager](#without-a-package-manager).
 
 ## Quick start
 
@@ -39,7 +39,7 @@ Anything you already have is left as it is. If you keep your zsh files in `$ZDOT
 | `-s`, `--status` | Show what's installed. |
 | `-d`, `--downloader [<path>]` | Only save [YouTube Downloader Pro](#youtube-downloader-pro), to a folder or a file name. The default is `~/Downloads`. Installs nothing. |
 | `-n`, `--dry-run` | Show what would be done without changing anything. |
-| `-y`, `--yes` | Don't ask questions. Picks Homebrew when both are installed. |
+| `-y`, `--yes` | Don't ask questions. Picks Homebrew when both are installed, or MacPorts if Homebrew doesn't support the Mac. |
 | `-v`, `--verbose` | Show the output of brew, port and pip as they run. |
 | `--no-color` | Don't use colors. Setting `NO_COLOR` does the same. |
 | `-h`, `--help` | Show the options. |

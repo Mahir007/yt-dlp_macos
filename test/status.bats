@@ -17,6 +17,7 @@ teardown() {
     run -0 setup_script
     run -0 setup_script --status
     assert_output --regexp "^yt-dlp setup [0-9A-Za-z.-]+
+macOS 26.1 on Apple silicon
 Using Homebrew 4.6.3
 
 ▸ Packages
