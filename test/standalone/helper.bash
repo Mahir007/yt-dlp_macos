@@ -133,7 +133,67 @@ publish_plugin() {
 installed_as() {
     if [[ $1 == yt-dlp_macos ]]; then
         "$BIN/$1" --version
+    elif [[ $1 == aria2c ]]; then
+        "$BIN/$1" --version | head -1
     else
         "$BIN/$1" -version | head -1
     fi
+}
+
+# fake_aria2c FILE VERSION: write an aria2c whose --version starts as the
+# real one's does.
+fake_aria2c() {
+    # shellcheck disable=SC2016  # expanded by the fake
+    printf '#!/bin/bash\n[[ $1 == --version ]] && printf "%%s\\n" "aria2 version %s" "Copyright (C) 2006, 2019 Tatsuhiro Tsujikawa"\n' \
+        "$2" >"$1"
+    chmod +x "$1"
+}
+
+# publish_aria2 RELEASE...: make RELEASEs aria2's releases on GitHub, newest
+# first. Each has a Windows build. VERSION:mac also has a macOS build, as
+# aria2-VERSION-osx-darwin.tar.bz2 with aria2c in aria2-VERSION/bin, and
+# GitHub's digest for it; VERSION:mac:nodigest has no digest, as for the
+# old releases. With ARIA2_COMPACT=1, the JSON isn't indented.
+publish_aria2() {
+    local spec version dir
+    for spec; do
+        version=${spec%%:*}
+        [[ $spec == *:mac* ]] || continue
+        dir=$BATS_TEST_TMPDIR/aria2-src/aria2-$version
+        mkdir -p "$dir/bin" "$dir/share/doc/aria2" "$FAKE_WEB/github.com/aria2/aria2/releases/download/release-$version"
+        fake_aria2c "$dir/bin/aria2c" "$version"
+        touch "$dir/share/doc/aria2/README"
+        tar -cjf "$FAKE_WEB/github.com/aria2/aria2/releases/download/release-$version/aria2-$version-osx-darwin.tar.bz2" \
+            -C "$BATS_TEST_TMPDIR/aria2-src" "aria2-$version"
+    done
+    mkdir -p "$FAKE_WEB/api.github.com/repos/aria2/aria2"
+    "$PYTHON" -I - "$FAKE_WEB" "${ARIA2_COMPACT-}" "$@" >"$FAKE_WEB/api.github.com/repos/aria2/aria2/releases" <<'PY'
+import hashlib, json, os, sys
+web, compact, specs = sys.argv[1], sys.argv[2], sys.argv[3:]
+base = "https://github.com/aria2/aria2/releases/download"
+
+def asset(tag, name, digest):
+    return {"url": "https://api.github.com/repos/aria2/aria2/releases/assets/1", "id": 1,
+            "name": name, "label": None, "uploader": {"login": "tatsuhiro-t", "id": 404610},
+            "content_type": "application/octet-stream", "state": "uploaded", "size": 1,
+            "digest": digest, "download_count": 1, "created_at": "2019-10-06T01:43:25Z",
+            "browser_download_url": f"{base}/{tag}/{name}"}
+
+releases = []
+for spec in specs:
+    version, *flags = spec.split(":")
+    tag = f"release-{version}"
+    assets = [asset(tag, f"aria2-{version}-win-64bit-build1.zip", None)]
+    if "mac" in flags:
+        name = f"aria2-{version}-osx-darwin.tar.bz2"
+        with open(os.path.join(web, "github.com/aria2/aria2/releases/download", tag, name), "rb") as f:
+            digest = "sha256:" + hashlib.sha256(f.read()).hexdigest()
+        assets.append(asset(tag, name, None if "nodigest" in flags else digest))
+        assets.append(asset(tag, f"aria2-{version}-osx-darwin.dmg", None))
+    releases.append({"url": "https://api.github.com/repos/aria2/aria2/releases/1", "tag_name": tag,
+                     "name": f"aria2 {version}", "draft": False, "prerelease": False, "assets": assets,
+                     "tarball_url": f"https://api.github.com/repos/aria2/aria2/tarball/{tag}",
+                     "body": f"This release has \"digest\": \"sha256:{'0' * 64}\" in its notes."})
+print(json.dumps(releases, separators=(",", ":")) if compact else json.dumps(releases, indent=2))
+PY
 }

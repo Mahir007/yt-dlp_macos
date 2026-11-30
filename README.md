@@ -91,16 +91,18 @@ yt-dlp is then the `yt-dlp_macos` command.
 | yt-dlp_macos | [yt-dlp's releases](https://github.com/yt-dlp/yt-dlp/releases/latest) |
 | ffmpeg, ffprobe | [martin-riedl.de](https://ffmpeg.martin-riedl.de) on macOS 12 or later. On macOS 10.15 or 11, [evermeet.cx](https://evermeet.cx/ffmpeg/). Its builds are for Intel, so on Apple silicon they need Rosetta. Without it, the script skips them and says how to install Rosetta. |
 | [yt-dlp-apple-webkit-jsi](https://github.com/grqz/yt-dlp-apple-webkit-jsi) | [Its releases](https://github.com/grqz/yt-dlp-apple-webkit-jsi/releases/latest), unzipped into `${XDG_CONFIG_HOME:-~/.config}/yt-dlp/plugins/yt-dlp-apple-webkit-jsi`. It solves YouTube's JavaScript challenges with macOS's WebKit, so yt-dlp doesn't need a JavaScript runtime. It needs macOS 11, so the script skips it on 10.15. |
+| aria2c | With `--optional`. The newest release with a macOS build in [aria2's releases](https://github.com/aria2/aria2/releases), which is 1.35.0. That build is for Intel, so on Apple silicon it needs Rosetta, as above. |
 
-Downloads are checked against the SHA-256 their site publishes. evermeet.cx and the plugin's releases don't publish a checksum file. Each new binary is run once before it replaces the old one.
+Downloads are checked against the SHA-256 their site publishes. evermeet.cx and the plugin's releases don't publish a checksum file. aria2 doesn't either, so the script checks 1.35.0 against a SHA-256 it has, and a newer build against the one GitHub shows for the file. Each new binary is run once before it replaces the old one.
 
-An ffmpeg or ffprobe the script didn't install, such as Homebrew's, is left alone, and so is a symlink at the plugin's folder. If the script can't write to `/usr/local/bin`, it asks for your password.
+An ffmpeg or ffprobe the script didn't install, such as Homebrew's, is left alone, and so is a symlink at aria2c or at the plugin's folder. If the script can't write to `/usr/local/bin`, it asks for your password.
 
 `--update` replaces the plugin's whole folder, so don't keep your own files in it.
 
 | Option | |
 | ------ | - |
 | `-U`, `--update` | Also update what's installed to the latest versions. Without it, the script only installs what's missing. |
+| `--optional` | Also install aria2c. Once it's installed, `--update` updates it without `--optional`. |
 | `-d`, `--downloader [<path>]` | Only save YouTube Downloader Pro, to a folder or a file name. The default is `~/Downloads`. Installs nothing. |
 | `-n`, `--dry-run` | Show what would be done without changing anything. |
 | `-y`, `--yes` | Don't ask questions. |

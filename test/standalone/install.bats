@@ -196,7 +196,7 @@ chmod 755 "'"$BIN"'"; "$@"; rc=$?; chmod 555 "'"$BIN"'"; exit $rc'
     run -0 setup_script
     assert_line '  ✓ ffmpeg         installed 9.0.2'
     run -0 calls
-    assert_line --regexp "^sudo mv -f $TMPDIR/setup-yt-dlp-standalone\.[^ ]+/ffmpeg/unzipped/ffmpeg $BIN/ffmpeg$"
+    assert_line --regexp "^sudo mv -f $TMPDIR/setup-yt-dlp-standalone\.[^ ]+/ffmpeg/unpacked/ffmpeg $BIN/ffmpeg$"
     chmod 755 "$BIN"
 }
 
