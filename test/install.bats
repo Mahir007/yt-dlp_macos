@@ -37,6 +37,7 @@ Using Homebrew 4.6.3
   ✓ atomicparsley      installed
   ✓ python3            installed
   ✓ deno               installed
+  ✓ aria2              installed
 
 ▸ Python packages
   ✓ websockets         installed
@@ -62,6 +63,7 @@ brew install --formula ffmpeg
 brew install --formula atomicparsley
 brew install --formula python3
 brew install --formula deno
+brew install --formula aria2
 python3 -m pip install --user --break-system-packages websockets
 python3 -m pip install --user --break-system-packages requests
 python3 -m pip install --user --break-system-packages mutagen
@@ -83,6 +85,7 @@ dependency=x265
 package=atomicparsley
 package=python3
 package=deno
+package=aria2
 pip=certifi
 pip=curl-cffi
 pip=mutagen
@@ -169,6 +172,7 @@ sudo -n port -N install ffmpeg
 sudo -n port -N install AtomicParsley
 sudo -n port -N install py-pip
 sudo -n port -N install deno
+sudo -n port -N install aria2
 sudo -n port -N install py-websockets
 sudo -n port -N install py-requests
 sudo -n port -N install py-mutagen
@@ -193,6 +197,7 @@ package=py-pip
 dependency=py314-pip
 dependency=python314
 package=deno
+package=aria2
 package=py-websockets
 package=py-requests
 package=py-mutagen

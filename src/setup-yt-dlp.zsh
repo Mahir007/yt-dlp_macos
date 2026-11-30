@@ -1048,9 +1048,10 @@ finish() {
 # ----------------------------------------------------------------------------
 
 # What gets installed, in this order. bash is there for YouTube Downloader
-# Pro, which needs bash 4 or later.
-typeset -gra HOMEBREW_PACKAGES=(bash ffmpeg atomicparsley python3 deno)
-typeset -gra MACPORTS_PACKAGES=(bash ffmpeg AtomicParsley py-pip deno)
+# Pro, which needs bash 4 or later. aria2 is for yt-dlp's --downloader
+# aria2c.
+typeset -gra HOMEBREW_PACKAGES=(bash ffmpeg atomicparsley python3 deno aria2)
+typeset -gra MACPORTS_PACKAGES=(bash ffmpeg AtomicParsley py-pip deno aria2)
 # yt-dlp's optional Python packages: from pip with Homebrew, as ports with
 # MacPorts.
 typeset -gra PIP_PACKAGES=(websockets requests mutagen pycryptodomex curl-cffi yt-dlp-ejs)

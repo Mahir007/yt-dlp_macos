@@ -26,6 +26,7 @@ Using Homebrew 4.6.3
   ✓ atomicparsley      1\.0
   ✓ python3            1\.0
   ✓ deno               1\.0
+  ✓ aria2              1\.0
 
 ▸ Python packages
   ✓ websockets         1\.0

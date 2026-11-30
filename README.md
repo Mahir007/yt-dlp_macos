@@ -19,7 +19,7 @@ When it's done, open a new terminal window to use yt-dlp.
 
 |                 | Homebrew | MacPorts |
 | --------------- | -------- | -------- |
-| Packages        | bash, ffmpeg, atomicparsley, python3, deno | bash, ffmpeg, AtomicParsley, py-pip, deno |
+| Packages        | bash, ffmpeg, atomicparsley, python3, deno, aria2 | bash, ffmpeg, AtomicParsley, py-pip, deno, aria2 |
 | Python packages | websockets, requests, mutagen, pycryptodomex, curl-cffi, yt-dlp-ejs, with pip into your user site-packages | The same, as ports: py-websockets, py-requests, py-mutagen, py-pycryptodomex, py-curl-cffi, yt-dlp-ejs |
 | yt-dlp          | yt-dlp | yt-dlp, without its ffmpeg variant |
 | Settings        | A marked block in `~/.zshrc` that sets `HOMEBREW_NO_ENV_HINTS=1` and puts pip's user folder on `PATH` | `python`, `python3`, `pip` and `pip3` point at MacPorts' newest Python |
