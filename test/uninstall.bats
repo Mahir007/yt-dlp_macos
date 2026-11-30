@@ -70,6 +70,7 @@ python3 -m pip uninstall --yes --break-system-packages mutagen
 python3 -m pip uninstall --yes --break-system-packages curl-cffi
 python3 -m pip uninstall --yes --break-system-packages certifi
 brew uninstall --formula yt-dlp
+brew uninstall --formula aria2
 brew uninstall --formula deno
 brew uninstall --formula python3
 brew uninstall --formula atomicparsley
@@ -81,7 +82,7 @@ brew uninstall --formula bash"
     run -0 setup_script
     run -0 answer 'n\n' --uninstall
     assert_output --partial "This removes what setup-yt-dlp installed with Homebrew:
-  Packages         yt-dlp, deno, python3, atomicparsley, ffmpeg, bash
+  Packages         yt-dlp, aria2, deno, python3, atomicparsley, ffmpeg, bash
   Python packages  yt-dlp-ejs, websockets, urllib3, requests, pycryptodomex, mutagen, curl-cffi, certifi
   Dependencies     2 that came with them
   Settings         the setup-yt-dlp lines in ~/.zshrc

@@ -1,9 +1,9 @@
 #!/bin/zsh -f
 #
-# setup-yt-dlp-standalone: install yt-dlp_macos, ffmpeg and ffprobe into
-# /usr/local/bin and the yt-dlp-apple-webkit-jsi plugin into yt-dlp's plugins
-# folder, without a package manager, update them with --update, and save
-# YouTube Downloader Pro.
+# setup-yt-dlp-standalone: install yt-dlp_macos, ffmpeg and ffprobe, and
+# with --optional aria2c, into /usr/local/bin and the yt-dlp-apple-webkit-jsi
+# plugin into yt-dlp's plugins folder, without a package manager, update
+# them with --update, and save YouTube Downloader Pro.
 #
 # Needs zsh 5.7.1 or later. macOS 10.15 Catalina ships 5.7.1 as /bin/zsh.
 #
@@ -54,10 +54,13 @@ fi
 # Where the binaries go. The tests put them somewhere else.
 typeset -gr BIN_DIR=${SETUP_YT_DLP_BIN_DIR:-/usr/local/bin}
 typeset -gra TOOLS=(yt-dlp_macos ffmpeg ffprobe)
+# Installed only with --optional. --update updates it once it's there.
+typeset -gr OPTIONAL_TOOL=aria2c
 
 # The plugin goes where yt-dlp looks for plugins, in a folder of its own.
+typeset -gr CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config}
 typeset -gr PLUGIN=yt-dlp-apple-webkit-jsi
-typeset -gr PLUGIN_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/yt-dlp/plugins/$PLUGIN
+typeset -gr PLUGIN_DIR=$CONFIG_HOME/yt-dlp/plugins/$PLUGIN
 
 # yt-dlp_macos and the plugin come from their releases on GitHub. ffmpeg and
 # ffprobe come from martin-riedl.de, whose builds need macOS 12 or later, or on
@@ -68,10 +71,24 @@ typeset -gr PLUGIN_URL=https://github.com/grqz/yt-dlp-apple-webkit-jsi/releases
 typeset -gr RIEDL_URL=https://ffmpeg.martin-riedl.de
 typeset -gr EVERMEET_URL=https://evermeet.cx/ffmpeg
 
+# aria2c comes from aria2's releases on GitHub. The last one with a macOS
+# build is 1.35.0, which is for Intel, so on Apple silicon it runs with
+# Rosetta. The script takes the newest release that has one, in case a
+# later release does again.
+typeset -gr ARIA2_API=https://api.github.com/repos/aria2/aria2
+# The SHA-256 of macOS builds that GitHub has no digest for. aria2 doesn't
+# publish one.
+typeset -grA ARIA2_SUMS=(
+    aria2-1.35.0-osx-darwin.tar.bz2 f6d9ab4212a97b4a52cf0ff03aeb24da673b11599e6b9c1a5d6a5f6c94fd39da
+)
+# aria2's macOS builds up to this version are only for Intel.
+typeset -gr ARIA2_LAST_INTEL=1.35.0
+
 # Settings from the command line, filled in by cli_parse.
 typeset -gA opts=(
     action   install    # install, update, downloader, help or version
     output   ''         # where --downloader saves; empty means ~/Downloads
+    optional 0          # 1 to install aria2c too
     dry_run  0
     yes      0
     verbose  0
@@ -436,6 +453,12 @@ binary_version() {
     if [[ $tool == yt-dlp_macos ]]; then
         line=$($file --version 2>/dev/null) || return 1
         [[ $line == [0-9][0-9.]# ]] || return 1
+    elif [[ $tool == aria2c ]]; then
+        # "aria2 version 1.35.0", then the features it was built with.
+        line=$($file --version 2>/dev/null) || return 1
+        line=${line%%$'\n'*}
+        [[ $line == (#b)'aria2 version '(<->.<->.<->) ]] || return 1
+        line=$match[1]
     else
         # "ffmpeg version 9.0.2-https://www.martin-riedl.de Copyright ...",
         # or "ffmpeg version 9.0.2-tessus ..." from evermeet.cx.
@@ -485,12 +508,14 @@ installed_version() {
 }
 
 # tool_source TOOL: print where TOOL comes from on this Mac: plugin, ytdlp,
-# riedl or evermeet.
+# aria2, riedl or evermeet.
 tool_source() {
     if [[ $1 == $PLUGIN ]]; then
         print plugin
     elif [[ $1 == yt-dlp_macos ]]; then
         print ytdlp
+    elif [[ $1 == aria2c ]]; then
+        print aria2
     elif is-at-least 12 $mac_version; then
         print riedl
     else
@@ -499,15 +524,22 @@ tool_source() {
 }
 
 # needs_rosetta TOOL: succeed if TOOL's build is for Intel and this is an
-# Apple silicon Mac without Rosetta to run it.
+# Apple silicon Mac without Rosetta to run it. For aria2c, that's known
+# only once lookup has found the latest version.
 needs_rosetta() {
-    [[ $mac_arch == arm64 && $(tool_source $1) == evermeet ]] || return 1
+    [[ $mac_arch == arm64 ]] || return 1
+    if [[ $1 == aria2c ]]; then
+        [[ -n ${latest[aria2c]-} ]] && is-at-least $latest[aria2c] $ARIA2_LAST_INTEL
+    else
+        [[ $(tool_source $1) == evermeet ]]
+    fi || return 1
     ! arch -x86_64 /usr/bin/true 2>/dev/null
 }
 
 # The latest version of each tool, its download, and the download's
 # SHA-256. evermeet.cx publishes GPG signatures but no SHA-256, so its
-# downloads have none.
+# downloads have none. aria2's have one if GitHub has a digest or
+# ARIA2_SUMS has it.
 typeset -gA latest=() latest_url=() latest_sha=()
 # The sources looked up so far, with 1 for those that worked.
 typeset -gA looked_up=()
@@ -574,6 +606,36 @@ lookup_plugin() {
     [[ $url == */tag/[^/]## ]] || return 1
     tag=${url:t}
     found $PLUGIN ${tag#v} $PLUGIN_URL/download/$tag/$PLUGIN.zip
+}
+
+lookup_aria2() {
+    local json url name version sha best='' best_url='' best_sha=''
+    local sep='"browser_download_url"'
+    local -a chunks match mbegin mend
+    local MATCH MBEGIN MEND
+    local -i i
+    # The 30 newest releases. An asset's browser_download_url is its last
+    # field, after its digest, so each part split off before one holds
+    # that asset's digest, and the next part starts with its URL.
+    json=$(fetch $ARIA2_API/releases) || return 1
+    chunks=( "${(@ps:$sep:)json}" )
+    for (( i = 2; i <= $#chunks; i++ )); do
+        [[ $chunks[i] =~ '^[[:space:]]*:[[:space:]]*"(https://[^"]+)"' ]] || continue
+        url=$match[1]
+        name=${url:t}
+        # aria2-1.35.0-osx-darwin.tar.bz2
+        [[ $name == (#b)aria2-(<->.<->.<->)-*darwin*.tar.(bz2|gz|xz) ]] || continue
+        version=$match[1]
+        [[ -z $best ]] || ! is-at-least $version $best || continue
+        if [[ $chunks[i-1] =~ '"digest"[[:space:]]*:[[:space:]]*"sha256:([[:xdigit:]]{64})"' ]]; then
+            sha=${(L)match[1]}
+        else
+            sha=${ARIA2_SUMS[$name]-}
+        fi
+        best=$version best_url=$url best_sha=$sha
+    done
+    [[ -n $best ]] || return 1
+    found aria2c $best $best_url $best_sha
 }
 
 lookup_riedl() {
@@ -667,14 +729,23 @@ install_tool() {
     download_tool $tool || return 1
     file=$REPLY
     dir=${file:h}
-    if [[ $file == *.zip ]]; then
-        unzip -oq $file -d $dir/unzipped || return 1
+    if [[ $file == *.(zip|tar.*) ]]; then
         local name=${file:t}
-        file=$dir/unzipped/$tool
-        if [[ ! -f $file ]]; then
+        local -a bins
+        zf_mkdir -p $dir/unpacked || return 1
+        if [[ $file == *.zip ]]; then
+            unzip -oq $file -d $dir/unpacked || return 1
+        else
+            tar -xf $file -C $dir/unpacked || return 1
+        fi
+        # A zip has the tool at its top. aria2's archive has it at
+        # aria2-1.35.0/bin/aria2c.
+        bins=( $dir/unpacked/**/$tool(N.) )
+        if (( ! $#bins )); then
             print -r -- "$name has no $tool in it."
             return 1
         fi
+        file=$bins[1]
     fi
     chmod 755 $file || return 1
     # Try the new copy before it replaces the old one.
@@ -737,6 +808,8 @@ plan_tool() {
     spinner_stop
     if (( rc )); then
         plan[$tool]=unknown
+    elif needs_rosetta $tool; then
+        plan[$tool]=rosetta
     elif [[ -z $had[$tool] ]]; then
         plan[$tool]=install
     elif [[ $had[$tool] == $latest[$tool] ]]; then
@@ -796,9 +869,13 @@ typeset -ga problems=()
 install_run() {
     local tool
     local -F start=$EPOCHREALTIME
+    local -a tools=($TOOLS)
+    if (( opts[optional] )) || installed_version $OPTIONAL_TOOL; then
+        tools+=($OPTIONAL_TOOL)
+    fi
     # What goes into BIN_DIR, the only place that can need sudo.
     local -a to_bin=()
-    for tool in $TOOLS; do
+    for tool in $tools; do
         plan_tool $tool
         [[ $plan[$tool] == (install|update) ]] && to_bin+=($tool)
     done
@@ -818,7 +895,7 @@ install_run() {
     fi
 
     ui_section $BIN_DIR
-    for tool in $TOOLS; do
+    for tool in $tools; do
         apply_tool $tool
     done
     ui_section "$(ui_path "${PLUGIN_DIR:h}")"
@@ -830,8 +907,14 @@ install_run() {
     if [[ $opts[action] == install && ${(v)plan} == *current* ]]; then
         done+=("To update, run the script with --update.")
     fi
-    if [[ ${(v)plan} == *rosetta* ]]; then
-        done+=("For ffmpeg and ffprobe, install Rosetta with 'softwareupdate --install-rosetta', then run the script again.")
+    local -a intel=()
+    for tool in $tools; do
+        [[ $plan[$tool] == rosetta ]] && intel+=($tool)
+    done
+    if (( $#intel )); then
+        local names=$intel[-1]
+        (( $#intel > 1 )) && names="${(j:, :)intel[1,-2]} and $names"
+        done+=("For $names, install Rosetta with 'softwareupdate --install-rosetta', then run the script again.")
     fi
     finish $start $retry $done || return 1
     [[ $opts[action] == install ]] && downloader_offer
@@ -874,21 +957,31 @@ finish() {
 typeset -gr DOWNLOADER_REPO=Mahir007/yt-dlp_macos
 typeset -gr DOWNLOADER_PATH=src/youtube-downloader-pro-standalone.command
 typeset -gr DOWNLOADER_NAME='YouTube Downloader Pro.command'
+# yt-dlp's config, saved with YouTube Downloader Pro, where yt-dlp looks
+# for it.
+typeset -gr CONFIG_PATH=src/yt-dlp.conf
+typeset -gr CONFIG_FILE=$CONFIG_HOME/yt-dlp/config
 
-# The download, until downloader_save has read it.
+# The download, until downloader_save or config_save has read it.
 typeset -g downloader_tmp=''
 
-# downloader_url: print where to download it from: the release's
-# tag, which for a pre-release is its version without the +<commit>, the
-# commit a CI build was made from, or main for the script in the repository.
-downloader_url() {
+# repo_url PATH: print where to download PATH in the repository from: the
+# release's tag, which for a pre-release is its version without the
+# +<commit>, the commit a CI build was made from, or main for the script in
+# the repository.
+repo_url() {
     local ref=v${SETUP_VERSION%%+*}
     if [[ $SETUP_VERSION == *-dev ]]; then
         ref=main
     elif [[ $SETUP_VERSION == *-dev+* ]]; then
         ref=${SETUP_VERSION#*+}
     fi
-    print -r -- "https://raw.githubusercontent.com/$DOWNLOADER_REPO/$ref/$DOWNLOADER_PATH"
+    print -r -- "https://raw.githubusercontent.com/$DOWNLOADER_REPO/$ref/$1"
+}
+
+# downloader_url: print where to download YouTube Downloader Pro from.
+downloader_url() {
+    repo_url $DOWNLOADER_PATH
 }
 
 # downloader_offer: ask whether to save YouTube Downloader Pro, and where.
@@ -899,13 +992,15 @@ downloader_offer() {
     { ui_can_ask && (( $+commands[osascript] )) } || return 0
     local file
     print
+    config_existing >/dev/null ||
+        print -r -- "${c[dim]}YouTube Downloader Pro comes with the yt-dlp config it's made to use.${c[reset]}"
     ui_confirm "Do you want to download the YouTube Downloader Pro script?" || return 0
     if ! file=$(downloader_choose); then
         print -r -- "Not saved."
         return 0
     fi
     ui_section "YouTube Downloader Pro"
-    if ! downloader_save "$file"; then
+    if ! { downloader_save "$file" && config_save }; then
         print
         log_keep
         return 1
@@ -966,8 +1061,86 @@ downloader_save() {
         ui_fail "$(ui_path "$file")" "couldn't be written"
         return 1
     fi
+    finder_hide_extension "$file" 2>/dev/null ||
+        log_note "$(ui_path "$file"): couldn't hide its extension in Finder"
     log_note "$(ui_path "$file"): YouTube Downloader Pro saved"
     ui_ok "$(ui_path "$file")" saved
+}
+
+# finder_hide_extension FILE: tick Hide extension in FILE's Get Info window.
+# That's bit 0x10 of the Finder flags, at byte 8 of the 32 in the
+# com.apple.FinderInfo attribute, which Finder reads as big-endian. Asking
+# Finder to do it would need permission to control Finder.
+finder_hide_extension() {
+    local hex
+    local -i byte
+    hex=$(xattr -px com.apple.FinderInfo $1 2>/dev/null) || hex=''
+    hex=${(L)${(j::)${=hex}}}
+    [[ $hex == [[:xdigit:]](#c64) ]] || hex=${(l:64::0:)${:-}}
+    byte=$(( 16#${hex[19,20]} | 16#10 ))
+    hex=${hex[1,18]}${(l:2::0:)${(L)$(( [##16] byte ))}}${hex[21,-1]}
+    xattr -wx com.apple.FinderInfo $hex $1
+}
+
+# config_existing: print the first user config yt-dlp would read, if there
+# is one. yt-dlp reads only that one, so a config saved in CONFIG_FILE
+# could hide one further down the list.
+config_existing() {
+    local file
+    for file in $CONFIG_HOME/yt-dlp.conf $CONFIG_HOME/yt-dlp/config{,.txt} \
+            $HOME/yt-dlp.conf{,.txt} $HOME/.yt-dlp/config{,.txt}; do
+        if [[ -e $file || -L $file ]]; then
+            print -r -- $file
+            return 0
+        fi
+    done
+    return 1
+}
+
+# config_save: download yt-dlp's config and save it as CONFIG_FILE, in a
+# section of its own, unless yt-dlp has a user config already. Without
+# aria2c in BIN_DIR, its --downloader aria2c line is commented out, though
+# yt-dlp would fall back to its own downloader.
+config_save() {
+    local text old nl=$'\n'
+    local -i got=0
+    local -a match mbegin mend
+    ui_section "yt-dlp config"
+    if old=$(config_existing); then
+        ui_skip "$(ui_path "$old")" "left alone: yt-dlp has a config already"
+        return 0
+    fi
+    if (( opts[dry_run] )); then
+        ui_skip download "would download $(repo_url $CONFIG_PATH)"
+        ui_skip "$(ui_path "$CONFIG_FILE")" "would be saved"
+        return 0
+    fi
+    downloader_tmp=${TMPDIR:-/tmp}/setup-yt-dlp-standalone-$$.conf
+    if run_step download downloading downloaded -- \
+            curl -fsSL --retry 2 -o $downloader_tmp "$(repo_url $CONFIG_PATH)"; then
+        file_read $downloader_tmp
+        text=$REPLY
+        got=1
+    fi
+    zf_rm -f -- $downloader_tmp
+    downloader_tmp=''
+    (( got )) || return 1
+
+    if [[ $text != '# yt-dlp config from '* ]]; then
+        ui_fail "$(ui_path "$CONFIG_FILE")" "not saved: the download isn't yt-dlp's config"
+        return 1
+    fi
+    if [[ ! -x $BIN_DIR/aria2c ]]; then
+        text=$nl$text
+        text=${text//(#b)${nl}[[:blank:]]#(--downloader[[:blank:]]##aria2c)/${nl}# $match[1]}
+        text=${text#$nl}
+    fi
+    if ! { zf_mkdir -p ${CONFIG_FILE:h} && file_write $CONFIG_FILE "$text" }; then
+        ui_fail "$(ui_path "$CONFIG_FILE")" "couldn't be written"
+        return 1
+    fi
+    log_note "$(ui_path "$CONFIG_FILE"): yt-dlp's config saved"
+    ui_ok "$(ui_path "$CONFIG_FILE")" saved
 }
 
 # downloader_target: print where --downloader saves: the path given with
@@ -998,7 +1171,7 @@ cmd_downloader() {
         fi
     fi
     ui_section "YouTube Downloader Pro"
-    if ! downloader_save "$file"; then
+    if ! { downloader_save "$file" && config_save }; then
         print
         log_keep
         return 1
@@ -1021,9 +1194,11 @@ $PLUGIN plugin for yt-dlp, without a package manager.
 
 ${c[bold]}Options:${c[reset]}
   -U, --update     Also update them to the latest versions
+      --optional   Also install aria2c, for yt-dlp's --downloader aria2c
   -d, --downloader [<path>]
                    Only save YouTube Downloader Pro, to the file or
-                   folder <path> or to ~/Downloads. Installs nothing.
+                   folder <path> or to ~/Downloads, and yt-dlp's
+                   config. Installs nothing.
   -n, --dry-run    Show what would be done without changing anything
   -y, --yes        Don't ask questions
   -v, --verbose    Show the output of the downloads
@@ -1044,6 +1219,7 @@ cli_fail() {
 typeset -gra CLI_SPEC=(
     'U'    '-update=U'
     'd'    '-downloader=d'
+           '-optional'
     'n'    '-dry-run=n'
     'y'    '-yes=y'
     'v'    '-verbose=v'
@@ -1116,8 +1292,12 @@ cli_parse() {
     if (( ${+parsed[-U]} && ${+parsed[-d]} )); then
         cli_fail "--update and --downloader can't be used together"
     fi
+    if (( ${+parsed[--optional]} && ${+parsed[-d]} )); then
+        cli_fail "--optional and --downloader can't be used together"
+    fi
     (( ${+parsed[-U]} )) && opts[action]=update
     (( ${+parsed[-d]} )) && opts[action]=downloader
+    (( ${+parsed[--optional]} )) && opts[optional]=1
     (( ${+parsed[-n]} )) && opts[dry_run]=1
     (( ${+parsed[-y]} )) && opts[yes]=1
     (( ${+parsed[-v]} )) && opts[verbose]=1

@@ -1048,9 +1048,10 @@ finish() {
 # ----------------------------------------------------------------------------
 
 # What gets installed, in this order. bash is there for YouTube Downloader
-# Pro, which needs bash 4 or later.
-typeset -gra HOMEBREW_PACKAGES=(bash ffmpeg atomicparsley python3 deno)
-typeset -gra MACPORTS_PACKAGES=(bash ffmpeg AtomicParsley py-pip deno)
+# Pro, which needs bash 4 or later. aria2 is for yt-dlp's --downloader
+# aria2c.
+typeset -gra HOMEBREW_PACKAGES=(bash ffmpeg atomicparsley python3 deno aria2)
+typeset -gra MACPORTS_PACKAGES=(bash ffmpeg AtomicParsley py-pip deno aria2)
 # yt-dlp's optional Python packages: from pip with Homebrew, as ports with
 # MacPorts.
 typeset -gra PIP_PACKAGES=(websockets requests mutagen pycryptodomex curl-cffi yt-dlp-ejs)
@@ -1221,21 +1222,32 @@ install_run() {
 typeset -gr DOWNLOADER_REPO=Mahir007/yt-dlp_macos
 typeset -gr DOWNLOADER_PATH=src/youtube-downloader-pro.command
 typeset -gr DOWNLOADER_NAME='YouTube Downloader Pro.command'
+# yt-dlp's config, saved with YouTube Downloader Pro, where yt-dlp looks
+# for it.
+typeset -gr CONFIG_PATH=src/yt-dlp.conf
+typeset -gr CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config}
+typeset -gr CONFIG_FILE=$CONFIG_HOME/yt-dlp/config
 
-# The download, until downloader_save has read it.
+# The download, until downloader_save or config_save has read it.
 typeset -g downloader_tmp=''
 
-# downloader_url: print where to download the template from: the release's
-# tag, which for a pre-release is its version without the +<commit>, the
-# commit a CI build was made from, or main for the script in the repository.
-downloader_url() {
+# repo_url PATH: print where to download PATH in the repository from: the
+# release's tag, which for a pre-release is its version without the
+# +<commit>, the commit a CI build was made from, or main for the script in
+# the repository.
+repo_url() {
     local ref=v${SETUP_VERSION%%+*}
     if [[ $SETUP_VERSION == *-dev ]]; then
         ref=main
     elif [[ $SETUP_VERSION == *-dev+* ]]; then
         ref=${SETUP_VERSION#*+}
     fi
-    print -r -- "https://raw.githubusercontent.com/$DOWNLOADER_REPO/$ref/$DOWNLOADER_PATH"
+    print -r -- "https://raw.githubusercontent.com/$DOWNLOADER_REPO/$ref/$1"
+}
+
+# downloader_url: print where to download the template from.
+downloader_url() {
+    repo_url $DOWNLOADER_PATH
 }
 
 # downloader_offer: ask whether to save YouTube Downloader Pro, and where.
@@ -1246,6 +1258,8 @@ downloader_offer() {
     { ui_can_ask && (( $+commands[osascript] )) } || return 0
     local file
     print
+    config_existing >/dev/null ||
+        print -r -- "${c[dim]}YouTube Downloader Pro comes with the yt-dlp config it's made to use.${c[reset]}"
     ui_confirm "Do you want to download the YouTube Downloader Pro script?" || return 0
     if ! file=$(downloader_choose); then
         print -r -- "Not saved."
@@ -1253,6 +1267,7 @@ downloader_offer() {
     fi
     ui_section "YouTube Downloader Pro"
     downloader_save "$file" || return 1
+    config_save || return 1
     print
     print -r -- "Open $(ui_path "$file") from Finder to start it."
 }
@@ -1321,8 +1336,78 @@ downloader_save() {
         ui_fail "$(ui_path "$file")" "couldn't be written"
         return 1
     fi
+    finder_hide_extension "$file" 2>/dev/null ||
+        log_note "$(ui_path "$file"): couldn't hide its extension in Finder"
     log_note "$(ui_path "$file"): YouTube Downloader Pro saved"
     ui_ok "$(ui_path "$file")" saved
+}
+
+# finder_hide_extension FILE: tick Hide extension in FILE's Get Info window.
+# That's bit 0x10 of the Finder flags, at byte 8 of the 32 in the
+# com.apple.FinderInfo attribute, which Finder reads as big-endian. Asking
+# Finder to do it would need permission to control Finder.
+finder_hide_extension() {
+    local hex
+    local -i byte
+    hex=$(xattr -px com.apple.FinderInfo $1 2>/dev/null) || hex=''
+    hex=${(L)${(j::)${=hex}}}
+    [[ $hex == [[:xdigit:]](#c64) ]] || hex=${(l:64::0:)${:-}}
+    byte=$(( 16#${hex[19,20]} | 16#10 ))
+    hex=${hex[1,18]}${(l:2::0:)${(L)$(( [##16] byte ))}}${hex[21,-1]}
+    xattr -wx com.apple.FinderInfo $hex $1
+}
+
+# config_existing: print the first user config yt-dlp would read, if there
+# is one. yt-dlp reads only that one, so a config saved in CONFIG_FILE
+# could hide one further down the list.
+config_existing() {
+    local file
+    for file in $CONFIG_HOME/yt-dlp.conf $CONFIG_HOME/yt-dlp/config{,.txt} \
+            $HOME/yt-dlp.conf{,.txt} $HOME/.yt-dlp/config{,.txt}; do
+        if [[ -e $file || -L $file ]]; then
+            print -r -- $file
+            return 0
+        fi
+    done
+    return 1
+}
+
+# config_save: download yt-dlp's config and save it as CONFIG_FILE, in a
+# section of its own, unless yt-dlp has a user config already.
+config_save() {
+    local text old
+    local -i got=0
+    ui_section "yt-dlp config"
+    if old=$(config_existing); then
+        ui_skip "$(ui_path "$old")" "left alone: yt-dlp has a config already"
+        return 0
+    fi
+    if (( opts[dry_run] )); then
+        ui_skip download "would download $(repo_url $CONFIG_PATH)"
+        ui_skip "$(ui_path "$CONFIG_FILE")" "would be saved"
+        return 0
+    fi
+    downloader_tmp=${TMPDIR:-/tmp}/setup-yt-dlp-$$.conf
+    if run_step download downloading downloaded -- \
+            curl -fsSL --retry 2 -o $downloader_tmp "$(repo_url $CONFIG_PATH)"; then
+        file_read $downloader_tmp
+        text=$REPLY
+        got=1
+    fi
+    zf_rm -f -- $downloader_tmp
+    downloader_tmp=''
+    (( got )) || return 1
+
+    if [[ $text != '# yt-dlp config from '* ]]; then
+        ui_fail "$(ui_path "$CONFIG_FILE")" "not saved: the download isn't yt-dlp's config"
+        return 1
+    fi
+    if ! { zf_mkdir -p ${CONFIG_FILE:h} && file_write $CONFIG_FILE "$text" }; then
+        ui_fail "$(ui_path "$CONFIG_FILE")" "couldn't be written"
+        return 1
+    fi
+    log_note "$(ui_path "$CONFIG_FILE"): yt-dlp's config saved"
+    ui_ok "$(ui_path "$CONFIG_FILE")" saved
 }
 
 # downloader_target: print where --downloader saves: the path given with
@@ -1623,7 +1708,8 @@ ${c[bold]}Options:${c[reset]}
   -s, --status          Show what is installed, then exit
   -d, --downloader [<path>]
                         Only save YouTube Downloader Pro, to the file or
-                        folder <path> or to ~/Downloads. Installs nothing.
+                        folder <path> or to ~/Downloads, and yt-dlp's
+                        config. Installs nothing.
   -n, --dry-run         Show what would be done without changing anything
   -y, --yes             Don't ask questions
   -v, --verbose         Show the output of brew, port and pip
@@ -1877,6 +1963,7 @@ cmd_downloader() {
     fi
     ui_section "YouTube Downloader Pro"
     downloader_save "$file" || return 1
+    config_save || return 1
     (( opts[dry_run] )) && return 0
     print
     print -r -- "Open $(ui_path "$file") from Finder to start it."

@@ -68,9 +68,15 @@ Run 'setup-yt-dlp-standalone.zsh --help' to see the options."
     assert_stderr_line --index 0 "error: unexpected argument 'something'"
 }
 
+@test "--optional can't go with --downloader" {
+    run -2 --separate-stderr setup_script --optional --downloader
+    assert_stderr_line --index 0 "error: --optional and --downloader can't be used together"
+}
+
 @test "the options are read into opts" {
-    run -0 in_script 'cli_parse --update -n --verbose --no-color; print -r -- ${(kv)opts}'
+    run -0 in_script 'cli_parse --update --optional -n --verbose --no-color; print -r -- ${(kv)opts}'
     assert_output --partial 'action update'
+    assert_output --partial 'optional 1'
     assert_output --partial 'dry_run 1'
     assert_output --partial 'verbose 1'
     assert_output --partial 'color never'

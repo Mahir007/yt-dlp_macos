@@ -8,10 +8,17 @@ setup() {
     load test_helper/common
     common_setup
     TEMPLATE=$BATS_TEST_DIRNAME/../src/youtube-downloader-pro.command
+    CONFIG=$BATS_TEST_DIRNAME/../src/yt-dlp.conf
     SAVED=$HOME/Downloads/yt.command
+    CONFIG_SAVED=$HOME/.config/yt-dlp/config
+    unset XDG_CONFIG_HOME
     mkdir -p "$HOME/Downloads"
-    # A curl that "downloads" the template from this checkout, and notes
-    # the URL it was given.
+    setup_curl_again
+}
+
+# setup_curl_again: a curl that "downloads" the template or yt-dlp's config,
+# $TEMPLATE and $CONFIG, and notes the URL it was given for the template.
+setup_curl_again() {
     stub curl 'out= url=
 while (($#)); do
     case $1 in
@@ -20,6 +27,10 @@ while (($#)); do
     esac
     shift
 done
+if [[ $url == */src/yt-dlp.conf ]]; then
+    cp "'"$CONFIG"'" "$out"
+    exit
+fi
 echo "$url" >"$HOME/curl-url"
 cp "'"$TEMPLATE"'" "$out"'
 }
@@ -308,6 +319,7 @@ YouTube Downloader Pro.command"
     run -0 answer 'y\n' 'main --no-color'
     assert_output --regexp "Open a new terminal window to start using it\\.
 
+YouTube Downloader Pro comes with the yt-dlp config it's made to use\\.
 Do you want to download the YouTube Downloader Pro script\\? \\[y/N\\] Not saved\\.$"
 }
 
@@ -368,4 +380,79 @@ Do you want to download the YouTube Downloader Pro script\\? \\[y/N\\] Not saved
     run -0 setup_script --downloader
     run -0 grep '^MANAGER=' "$HOME/Downloads/YouTube Downloader Pro.command"
     assert_output MANAGER=macports
+}
+
+@test "yt-dlp's config is saved with it, as it is in the repository" {
+    use_manager homebrew
+    run -0 setup_script --downloader
+    assert_line '▸ yt-dlp config'
+    assert_line --regexp '^  ✓ ~/\.config/yt-dlp/config +saved$'
+    run -0 cmp "$CONFIG" "$CONFIG_SAVED"
+    run -0 grep -x ' --downloader aria2c' "$CONFIG_SAVED"
+}
+
+@test "the config goes in XDG_CONFIG_HOME when it's set" {
+    use_manager homebrew
+    export XDG_CONFIG_HOME=$HOME/xdg
+    run -0 setup_script --downloader
+    assert [ -f "$HOME/xdg/yt-dlp/config" ]
+    assert [ ! -e "$HOME/.config" ]
+}
+
+@test "a config yt-dlp already reads is left alone, wherever it is" {
+    use_manager homebrew
+    local file
+    for file in .config/yt-dlp.conf .config/yt-dlp/config .config/yt-dlp/config.txt \
+            yt-dlp.conf yt-dlp.conf.txt .yt-dlp/config .yt-dlp/config.txt; do
+        mkdir -p "$(dirname "$HOME/$file")"
+        echo mine >"$HOME/$file"
+        run -0 setup_script --downloader --yes
+        # shellcheck disable=SC2088  # a ~ the script printed
+        assert_line --regexp "^  – ~/${file//./\\.} +left alone: yt-dlp has a config already$"
+        run -0 cat "$HOME/$file"
+        assert_output mine
+        rm "$HOME/$file"
+    done
+    assert [ ! -e "$CONFIG_SAVED" ]
+}
+
+@test "--downloader --dry-run doesn't save the config" {
+    use_manager homebrew
+    run -0 setup_script --downloader --dry-run
+    assert_line '  – download           would download https://raw.githubusercontent.com/Mahir007/yt-dlp_macos/main/src/yt-dlp.conf'
+    assert_line --regexp '^  – ~/\.config/yt-dlp/config +would be saved$'
+    assert [ ! -e "$CONFIG_SAVED" ]
+}
+
+@test "a download that isn't the config isn't saved" {
+    use_manager homebrew
+    printf '<html>\n' >"$BATS_TEST_TMPDIR/not-config"
+    CONFIG=$BATS_TEST_TMPDIR/not-config
+    setup_curl_again
+    run -1 setup_script --downloader
+    assert_line --regexp "^  ✗ ~/\\.config/yt-dlp/config +not saved: the download isn't yt-dlp's config$"
+    assert [ ! -e "$CONFIG_SAVED" ]
+}
+
+@test "with a config already there, the question doesn't mention one" {
+    use_manager homebrew
+    mkdir -p "$HOME/.config/yt-dlp"
+    echo mine >"$CONFIG_SAVED"
+    run -0 answer '\n' 'opts[color]=never; ui_init; opts[manager]=homebrew; pm_init; downloader_offer'
+    refute_output --partial 'yt-dlp config'
+}
+
+@test "the saved script's extension is hidden in Finder" {
+    use_manager homebrew
+    xattr_log
+    run -0 setup_script --downloader
+    run -0 cat "$HOME/xattr"
+    assert_output "-wx com.apple.FinderInfo 0000000000000000001000000000000000000000000000000000000000000000 $HOME/Downloads/YouTube Downloader Pro.command"
+}
+
+@test "hiding the extension keeps the other Finder flags" {
+    # A file with the Finder's hasCustomIcon flag (0x0400) set.
+    run -0 in_script 'xattr() { [[ $1 == -px ]] && print "00 00 00 00 00 00 00 00 04 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00" || print -r -- "$@" }; finder_hide_extension /f'
+    assert_output '-wx com.apple.FinderInfo 0000000000000000041000000000000000000000000000000000000000000000 /f'
 }
