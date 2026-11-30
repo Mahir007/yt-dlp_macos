@@ -43,10 +43,10 @@ jobs:
         include:
           # The oldest zsh each script supports, on Linux: GitHub has no
           # runners with macOS 11 or 10.15.
-          - name: zsh 5.8 on Linux
+          - name: zsh 5.8 on Linux, setup script
             os: ubuntu-latest
             zsh: '5.8'
-            target: test
+            target: test-setup
           - name: zsh 5.7.1 on Linux, standalone script
             os: ubuntu-latest
             zsh: '5.7.1'
