@@ -73,32 +73,67 @@ macports_outdated() {
     done
 }
 
+# Print the version of yt-dlp from Homebrew, or of yt-dlp-ejs from pip.
+homebrew_version() {
+    # "yt-dlp 2026.10.26"
+    brew list --formula --versions yt-dlp 2>/dev/null | awk '{ print $NF }'
+}
+
+pip_version() {
+    python3 -m pip show yt-dlp-ejs 2>/dev/null | awk '/^Version:/ { print $2 }'
+}
+
+# heading VERB COUNT: print "==> VERB COUNT packages:", as Homebrew does.
+heading() {
+    local packages="$2 packages"
+    (($2 == 1)) && packages="1 package"
+    echo -e "${BLUE}==>${NC} ${BOLD}$1 $packages:${NC}"
+}
+
+# update_homebrew: upgrade yt-dlp with brew and yt-dlp-ejs with pip, and say
+# what changed. Their own output is shown only if they fail.
+update_homebrew() {
+    local old_ytdlp old_ejs new_ytdlp new_ejs out
+    local -i failed=0
+    local -a changes=()
+    old_ytdlp=$(homebrew_version)
+    old_ejs=$(pip_version)
+    if ! out=$(brew upgrade -q yt-dlp 2>&1); then
+        error "Couldn't update yt-dlp:"
+        echo "$out" | tail -5
+        failed=1
+    fi
+    if ! out=$(python3 -m pip install --user --break-system-packages -Uq yt-dlp-ejs 2>&1); then
+        error "Couldn't update yt-dlp-ejs:"
+        echo "$out" | tail -5
+        failed=1
+    fi
+    new_ytdlp=$(homebrew_version)
+    new_ejs=$(pip_version)
+    [[ $new_ytdlp != "$old_ytdlp" ]] && changes+=("yt-dlp ${old_ytdlp:-none} -> $new_ytdlp")
+    [[ $new_ejs != "$old_ejs" ]] && changes+=("yt-dlp-ejs ${old_ejs:-none} -> $new_ejs")
+    if ((${#changes[@]})); then
+        heading Upgraded ${#changes[@]}
+        printf '%s\n' "${changes[@]}"
+    elif ((!failed)); then
+        success "yt-dlp and yt-dlp-ejs are up to date."
+    fi
+}
+
 update_ytdlp() {
     print_header "Checking for Updates"
     case $MANAGER in
         homebrew)
-            local before rc
-            before=$(brew list --formula --versions yt-dlp 2>/dev/null)
-            # brew warns that yt-dlp is "already installed" when it's up to
-            # date.
-            brew upgrade -q yt-dlp 2>&1 | grep -v ' already installed$'
-            rc=${PIPESTATUS[0]}
-            python3 -m pip install --user --break-system-packages -Uq yt-dlp-ejs || true
-            if ((rc == 0)) && [[ $(brew list --formula --versions yt-dlp 2>/dev/null) == "$before" ]]; then
-                success "yt-dlp is up to date."
-            fi
+            update_homebrew
             ;;
         macports)
             local -a lines names
             local line name installed latest
             mapfile -t lines < <(macports_outdated)
             if ((${#lines[@]} == 0)); then
-                success "yt-dlp is up to date."
+                success "yt-dlp and yt-dlp-ejs are up to date."
             else
-                # As Homebrew shows it.
-                local packages="${#lines[@]} outdated packages"
-                ((${#lines[@]} == 1)) && packages="1 outdated package"
-                echo -e "${BLUE}==>${NC} ${BOLD}Upgrading $packages:${NC}"
+                heading Upgrading ${#lines[@]}
                 for line in "${lines[@]}"; do
                     read -r name installed latest <<< "$line"
                     echo "$name $installed -> $latest"

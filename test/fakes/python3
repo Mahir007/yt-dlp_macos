@@ -4,7 +4,8 @@
 # $FAKE_STATE/pip-deps/NAME lists what NAME requires. Installing requests
 # also installs certifi and urllib3, as its dependencies. Every call is
 # logged to $FAKE_STATE/calls. Creating $FAKE_STATE/fail/NAME makes
-# installing NAME fail.
+# installing NAME fail. $FAKE_STATE/pip-latest/NAME holds a newer version
+# for `pip install -U`.
 set -u
 state=$FAKE_STATE/pip deps=$FAKE_STATE/pip-deps
 echo "python3 $*" >>"$FAKE_STATE/calls"
@@ -63,6 +64,9 @@ case $action in
         for package in $added; do
             [[ -f $state/$package ]] || echo 1.0 >"$state/$package"
         done
+        if [[ " $* " == *" -Uq "* && -f $FAKE_STATE/pip-latest/$name ]]; then
+            cp "$FAKE_STATE/pip-latest/$name" "$state/$name"
+        fi
         echo "Successfully installed $added"
         ;;
     uninstall)

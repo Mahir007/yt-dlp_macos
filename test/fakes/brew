@@ -102,6 +102,11 @@ case ${1-} in
         # date.
         name=$(resolve "${!#}")
         installed "$name" || { echo "Error: $name not installed" >&2; exit 1; }
+        if [[ -e $FAKE_STATE/fail/$name ]]; then
+            echo "curl: (6) Could not resolve host: ghcr.io" >&2
+            echo "Error: $name: Failed to download resource" >&2
+            exit 1
+        fi
         old=$(cat "$state/$name")
         new=$(cat "$FAKE_STATE/brew-latest/$name" 2>/dev/null || echo "$old")
         if [[ $new == "$old" ]]; then
