@@ -157,6 +157,9 @@ echo "ERROR: Unable to write to /usr/local/bin/yt-dlp_macos" >&2; exit 1\n' >"$S
 }
 
 @test "yt-dlp's config is saved with it, with aria2c commented out when it isn't installed" {
+    # Only an aria2c in the folder the script installs into counts. CI's
+    # Ubuntu runner has one in /usr/bin.
+    stub aria2c 'echo "aria2 version 1.37.0"'
     run -0 setup_script --downloader
     assert_line '▸ yt-dlp config'
     assert_line --regexp '^  ✓ ~/\.config/yt-dlp/config +saved$'

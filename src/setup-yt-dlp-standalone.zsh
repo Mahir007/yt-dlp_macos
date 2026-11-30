@@ -1099,7 +1099,7 @@ config_existing() {
 
 # config_save: download yt-dlp's config and save it as CONFIG_FILE, in a
 # section of its own, unless yt-dlp has a user config already. Without
-# aria2c, its --downloader aria2c line is commented out.
+# aria2c in BIN_DIR, its --downloader aria2c line is commented out.
 config_save() {
     local text old nl=$'\n'
     local -i got=0 aria2=1
@@ -1129,7 +1129,7 @@ config_save() {
         ui_fail "$(ui_path "$CONFIG_FILE")" "not saved: the download isn't yt-dlp's config"
         return 1
     fi
-    if [[ ! -x $BIN_DIR/aria2c ]] && (( ! $+commands[aria2c] )); then
+    if [[ ! -x $BIN_DIR/aria2c ]]; then
         aria2=0
         text=$nl$text
         text=${text//(#b)${nl}[[:blank:]]#(--downloader[[:blank:]]##aria2c)/${nl}# $match[1]}
