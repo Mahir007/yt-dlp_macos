@@ -5,6 +5,7 @@
 # as a dependency. Installing ffmpeg also installs libvpx and x265, as its
 # dependencies. Every call is logged to $FAKE_STATE/calls. Creating
 # $FAKE_STATE/fail/NAME makes installing or uninstalling NAME fail.
+# $FAKE_STATE/brew-latest/NAME holds a newer version for `brew upgrade`.
 set -u
 state=$FAKE_STATE/brew deps=$FAKE_STATE/brew-deps requested=$FAKE_STATE/brew-requested
 echo "brew $*" >>"$FAKE_STATE/calls"
@@ -61,6 +62,16 @@ case ${1-} in
         echo 1.0 >"$state/$name"
         touch "$requested/$name"
         ;;
+    reinstall)
+        name=$(resolve "${!#}")
+        if [[ -e $FAKE_STATE/fail/$name ]]; then
+            echo "Error: $name: no bottle available!" >&2
+            exit 1
+        fi
+        installed "$name" || { echo "Error: $name is not installed" >&2; exit 1; }
+        echo "==> Reinstalling $name"
+        echo "==> Pouring $name--1.0.bottle.tar.gz"
+        ;;
     uninstall)
         # brew uninstall --formula NAME...: refuses all of them if anything
         # else installed needs one.
@@ -85,6 +96,26 @@ case ${1-} in
             rm -f "$state/$name" "$deps/$name" "$requested/$name"
             echo "Uninstalling $name..."
         done
+        ;;
+    upgrade)
+        # brew upgrade -q NAME, which says so on stderr when NAME is up to
+        # date.
+        name=$(resolve "${!#}")
+        installed "$name" || { echo "Error: $name not installed" >&2; exit 1; }
+        if [[ -e $FAKE_STATE/fail/$name ]]; then
+            echo "curl: (6) Could not resolve host: ghcr.io" >&2
+            echo "Error: $name: Failed to download resource" >&2
+            exit 1
+        fi
+        old=$(cat "$state/$name")
+        new=$(cat "$FAKE_STATE/brew-latest/$name" 2>/dev/null || echo "$old")
+        if [[ $new == "$old" ]]; then
+            echo "Warning: $name $old already installed" >&2
+        else
+            echo "==> Upgrading 1 outdated package:"
+            echo "$name $old -> $new"
+            echo "$new" >"$state/$name"
+        fi
         ;;
     autoremove)
         # brew autoremove --dry-run: formulae installed as dependencies that

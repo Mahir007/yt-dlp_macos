@@ -123,7 +123,7 @@ created=$HOME/.zshrc"
     assert_output --regexp "
 ✗ Finished in [0-9]+s, with problems:
     deno couldn't be installed
-  The log has the details: ~/Library/Logs/yt-dlp-setup/[0-9-]+\.log
+  See the log for more details: ~/Library/Logs/yt-dlp-setup/[0-9-]+\.log
   Run the script again to retry\.$"
     run -0 recorded
     refute_line package=deno
@@ -146,10 +146,10 @@ created=$HOME/.zshrc"
     rm "$FAKE_STATE/fail/deno"
     : >"$FAKE_STATE/calls"
     run -0 setup_script
-    assert_line '  ✓ bash               already installed (1.0)'
+    assert_line '  ✓ bash               reinstalled'
     assert_line '  ✓ deno               installed'
     assert_line '  ✓ ~/.zshrc           already set up'
-    run -0 installs
+    run -0 grep '^brew install' "$FAKE_STATE/calls"
     assert_output 'brew install --formula deno'
     run -0 recorded
     assert_line package=bash

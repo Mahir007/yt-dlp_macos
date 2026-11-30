@@ -188,7 +188,7 @@ bye
     assert_output 'MacPorts needs administrator access.'
     run -0 cat "$SUDO_LOG"
     assert_line --index 0 '-n -v'
-    assert_line --index 1 '-v -p Password for %u: '
+    assert_line --index 1 '-v'
     assert_line '-k'
 }
 

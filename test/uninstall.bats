@@ -83,7 +83,7 @@ brew uninstall --formula bash"
     assert_output --partial "This removes what setup-yt-dlp installed with Homebrew:
   Packages         yt-dlp, deno, python3, atomicparsley, ffmpeg, bash
   Python packages  yt-dlp-ejs, websockets, urllib3, requests, pycryptodomex, mutagen, curl-cffi, certifi
-  Dependencies     2 that came with them, unless something else needs them
+  Dependencies     2 that came with them
   Settings         the setup-yt-dlp lines in ~/.zshrc
 Uninstall these? [y/N] "
 }
@@ -163,7 +163,7 @@ websockets'
     assert_output --regexp "
 ✗ Finished in [0-9]+s, with problems:
     deno couldn't be uninstalled
-  The log has the details: ~/Library/Logs/yt-dlp-setup/[0-9-]+\.log
+  See the log for more details: ~/Library/Logs/yt-dlp-setup/[0-9-]+\.log
   Run with --uninstall again to retry\.$"
     run -0 grep -v -e '^#' -e '^format=' "$STATE"
     assert_output 'manager=homebrew
@@ -244,11 +244,55 @@ none'
     # The second Enter says no to downloading YouTube Downloader Pro.
     run -0 answer '\n\n'
     assert_output --partial 'yt-dlp 1.0 is set up already. What do you want to do?
-  1) Repair: install anything that'\''s missing
+  1) Repair
   2) Uninstall
   3) Quit
 Choose 1-3 [1]: '
     assert_line '  ✓ deno               installed'
+    assert_line '  ✓ bash               reinstalled'
+}
+
+@test "repair reinstalls what the script installed, and leaves the rest" {
+    use_fake homebrew
+    fake_installed brew ffmpeg 7.1_4
+    fake_installed pip mutagen 1.47.0
+    run -0 setup_script
+    : >"$FAKE_STATE/calls"
+    run -0 setup_script --yes
+    assert_line '  ✓ bash               reinstalled'
+    assert_line '  ✓ ffmpeg             already installed (7.1_4)'
+    assert_line '  ✓ websockets         reinstalled'
+    assert_line '  ✓ mutagen            already installed (1.47.0)'
+    assert_line '  ✓ yt-dlp             reinstalled'
+    run -0 grep -E 'reinstall|--force' "$FAKE_STATE/calls"
+    assert_line 'brew reinstall --formula bash'
+    assert_line 'brew reinstall --formula yt-dlp'
+    refute_line --partial ffmpeg
+    refute_line --partial mutagen
+    # The same version, and not its dependencies.
+    assert_line 'python3 -m pip install --user --break-system-packages --force-reinstall --no-deps requests==1.0'
+}
+
+@test "repair with MacPorts reinstalls without the dependencies" {
+    use_fake macports
+    run -0 setup_script
+    : >"$FAKE_STATE/calls"
+    run -0 setup_script --yes
+    assert_line '  ✓ py-pip             reinstalled'
+    assert_line '  ✓ yt-dlp             reinstalled'
+    run -0 grep '^sudo -n port' "$FAKE_STATE/calls"
+    assert_line 'sudo -n port -N -n upgrade --force py-pip'
+    assert_line 'sudo -n port -N -n upgrade --force yt-dlp'
+    refute_line --partial 'install'
+}
+
+@test "a package that fails to reinstall is listed at the end" {
+    use_fake homebrew
+    run -0 setup_script
+    fake_fails bash
+    run -1 setup_script --yes
+    assert_line '  ✗ bash               failed'
+    assert_line "    bash couldn't be reinstalled"
 }
 
 @test "run again with yt-dlp gone, it says so" {
@@ -282,7 +326,7 @@ Choose 1-3 [1]: '
     run -0 setup_script
     run -0 setup_script --yes
     refute_output --partial 'What do you want to do?'
-    assert_line '  ✓ deno               already installed (1.0)'
+    assert_line '  ✓ deno               reinstalled'
     run -0 setup_script
     refute_output --partial 'What do you want to do?'
 }

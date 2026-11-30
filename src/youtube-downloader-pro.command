@@ -53,11 +53,13 @@ check_dependencies() {
     fi
 }
 
-# Print the ports, of yt-dlp and yt-dlp-ejs, whose version on
-# ports.macports.org differs from the one installed. Unlike `port
-# selfupdate`, this needs no password.
+# Print "NAME INSTALLED LATEST" for each of yt-dlp and yt-dlp-ejs whose
+# version on ports.macports.org differs from the one installed. Unlike `port
+# selfupdate`, this needs no password. Fails if it couldn't find a latest
+# version.
 macports_outdated() {
     local name installed latest
+    local -i rc=0
     for name in yt-dlp yt-dlp-ejs; do
         # "  yt-dlp @2026.10.22_0 (active)"
         installed=$(port -q installed "$name" 2>/dev/null | awk '/\(active\)/ { print $2; exit }')
@@ -67,34 +69,101 @@ macports_outdated() {
         # {"name":"yt-dlp","portdir":"net/youtube-dl","version":"2026.10.26",...
         latest=$(curl -fsSL --max-time 10 "https://ports.macports.org/api/v1/ports/$name/" 2>/dev/null |
             grep -o '"version": *"[^"]*"' | head -1 | cut -d'"' -f4)
-        if [[ -n $latest && $latest != "$installed" ]]; then
-            echo "$name"
+        if [[ -z $latest ]]; then
+            rc=1
+        elif [[ $latest != "$installed" ]]; then
+            echo "$name $installed $latest"
         fi
     done
+    return $rc
 }
 
+# Print the version of yt-dlp from Homebrew, or of yt-dlp-ejs from pip.
+homebrew_version() {
+    # "yt-dlp 2026.10.26"
+    brew list --formula --versions yt-dlp 2>/dev/null | awk '{ print $NF }'
+}
+
+pip_version() {
+    python3 -m pip show yt-dlp-ejs 2>/dev/null | awk '/^Version:/ { print $2 }'
+}
+
+# heading VERB COUNT: print "==> VERB COUNT packages:", as Homebrew does.
+heading() {
+    local packages="$2 packages"
+    (($2 == 1)) && packages="1 package"
+    echo -e "${BLUE}==>${NC} ${BOLD}$1 $packages:${NC}"
+}
+
+# update_homebrew: upgrade yt-dlp with brew and yt-dlp-ejs with pip, and say
+# what changed. Their own output is shown only if they fail, and so is
+# this function's status.
+update_homebrew() {
+    local old_ytdlp old_ejs new_ytdlp new_ejs out
+    local -i failed=0
+    local -a changes=()
+    old_ytdlp=$(homebrew_version)
+    old_ejs=$(pip_version)
+    if ! out=$(brew upgrade -q yt-dlp 2>&1); then
+        error "Couldn't update yt-dlp:"
+        echo "$out" | tail -5
+        failed=1
+    fi
+    if ! out=$(python3 -m pip install --user --break-system-packages -Uq yt-dlp-ejs 2>&1); then
+        error "Couldn't update yt-dlp-ejs:"
+        echo "$out" | tail -5
+        failed=1
+    fi
+    new_ytdlp=$(homebrew_version)
+    new_ejs=$(pip_version)
+    [[ $new_ytdlp != "$old_ytdlp" ]] && changes+=("yt-dlp ${old_ytdlp:-none} -> $new_ytdlp")
+    [[ $new_ejs != "$old_ejs" ]] && changes+=("yt-dlp-ejs ${old_ejs:-none} -> $new_ejs")
+    if ((${#changes[@]})); then
+        heading Upgraded ${#changes[@]}
+        printf '%s\n' "${changes[@]}"
+    elif ((!failed)); then
+        success "yt-dlp and yt-dlp-ejs are up to date."
+    fi
+    return $failed
+}
+
+# update_macports: upgrade the ports that ports.macports.org has newer
+# versions of. Fails if that didn't work.
+update_macports() {
+    local -a lines names
+    local out line name installed latest
+    if ! out=$(macports_outdated); then
+        error "Couldn't check ports.macports.org for updates."
+        return 1
+    fi
+    [[ -n $out ]] && mapfile -t lines <<< "$out"
+    if ((${#lines[@]} == 0)); then
+        success "yt-dlp and yt-dlp-ejs are up to date."
+        return 0
+    fi
+    heading Upgrading ${#lines[@]}
+    for line in "${lines[@]}"; do
+        read -r name installed latest <<< "$line"
+        echo "$name $installed -> $latest"
+        names+=("$name")
+    done
+    if ! { sudo port -q selfupdate && sudo port -qN upgrade "${names[@]}"; }; then
+        error "Couldn't update ${names[*]}."
+        return 1
+    fi
+}
+
+# update_ytdlp: update yt-dlp, then go on to the menu, or after a failure,
+# wait for Enter so the error can be read.
 update_ytdlp() {
-    print_header "Checking for Updates"
-    case $MANAGER in
-        homebrew)
-            brew upgrade -q yt-dlp || true
-            python3 -m pip install --user --break-system-packages -Uq yt-dlp-ejs || true
-            ;;
-        macports)
-            local -a outdated
-            read -ra outdated <<< "$(macports_outdated | tr '\n' ' ')"
-            if ((${#outdated[@]} == 0)); then
-                success "yt-dlp is up to date."
-            else
-                info "There's an update for ${outdated[*]}. MacPorts needs your password to install it."
-                if sudo port -q selfupdate; then
-                    sudo port -qN upgrade "${outdated[@]}" || true
-                fi
-            fi
-            ;;
-    esac
-    echo ""
-    sleep 1
+    clear
+    print_header "Checking for updates"
+    if update_"$MANAGER"; then
+        sleep 1
+    else
+        echo ""
+        read -r -p "Press ENTER to continue."
+    fi
 }
 
 # Arguments: $1 = label, $2 = space-separated yt-dlp options

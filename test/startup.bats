@@ -39,7 +39,7 @@ teardown() {
 @test "it warns on macOS older than 11" {
     stub sw_vers 'echo 10.15.7'
     run -0 --separate-stderr in_script preflight
-    assert_stderr 'warning: macOS 10.15.7 is older than macOS 11, the oldest version this script supports'
+    assert_stderr "warning: setup-yt-dlp doesn't support macOS 10.15.7. It supports macOS 11 or later."
 }
 
 @test "it doesn't warn on macOS 11 or later" {

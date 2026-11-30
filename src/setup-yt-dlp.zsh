@@ -25,7 +25,7 @@ unalias -m '*'
 
 autoload -Uz is-at-least
 if ! is-at-least 5.8; then
-    print -ru2 -- "setup-yt-dlp: needs zsh 5.8 or later, but this is zsh $ZSH_VERSION."
+    print -ru2 -- "setup-yt-dlp: needs zsh 5.8 or later (macOS 11 or later). On older Macs, use setup-yt-dlp-standalone.zsh."
     exit 1
 fi
 
@@ -58,6 +58,7 @@ typeset -gA opts=(
     yes      0
     verbose  0
     color    auto       # auto or never
+    repair   0          # 1 to reinstall what the script installed
 )
 # The arguments as given, for the log.
 typeset -ga setup_args=()
@@ -314,7 +315,7 @@ sudo_begin() {
     (( sudo_keepalive_pid || opts[dry_run] )) && return 0
     if ! sudo -n -v 2>/dev/null; then
         print -r -- "$1"
-        sudo -v -p "Password for %u: " || die "couldn't get administrator access"
+        sudo -v || die "couldn't get administrator access"
         sudo_asked=1
     fi
     {
@@ -524,6 +525,10 @@ pkg_version() { ${opts[manager]}_version "$@" }
 # the manager, such as MacPorts variants.
 pkg_install() { ${opts[manager]}_install "$@" }
 
+# pkg_reinstall NAME: reinstall package NAME as a step, without its
+# dependencies.
+pkg_reinstall() { ${opts[manager]}_reinstall "$@" }
+
 # pkg_uninstall NAME: uninstall package NAME as a step.
 pkg_uninstall() { ${opts[manager]}_uninstall "$@" }
 
@@ -551,6 +556,10 @@ homebrew_version() {
 
 homebrew_install() {
     run_step "$1" installing installed -- brew install --formula "$@"
+}
+
+homebrew_reinstall() {
+    run_step "$1" reinstalling reinstalled -- brew reinstall --formula $1
 }
 
 homebrew_uninstall() {
@@ -598,6 +607,13 @@ macports_version() {
 macports_install() {
     sudo_begin "MacPorts needs administrator access to install packages."
     run_step "$1" installing installed -- sudo -n port -N install "$@"
+}
+
+# -n leaves the dependencies alone. upgrade keeps the variants, such as
+# yt-dlp's -ffmpeg.
+macports_reinstall() {
+    sudo_begin "MacPorts needs administrator access to install packages."
+    run_step "$1" reinstalling reinstalled -- sudo -n port -N -n upgrade --force $1
 }
 
 macports_uninstall() {
@@ -709,6 +725,13 @@ pip_version() {
 pip_install() {
     run_step "$1" installing installed -- \
         $pm_prefix/bin/python3 -m pip install --user --break-system-packages $1
+}
+
+# pip_reinstall NAME VERSION: reinstall VERSION of NAME, without its
+# dependencies.
+pip_reinstall() {
+    run_step "$1" reinstalling reinstalled -- \
+        $pm_prefix/bin/python3 -m pip install --user --break-system-packages --force-reinstall --no-deps "$1==$2"
 }
 
 pip_uninstall() {
@@ -1007,7 +1030,7 @@ finish() {
         for line in $problems; do
             print -r -- "    $line"
         done
-        [[ -n $log_file ]] && print -r -- "  The log has the details: $(ui_path "$log_file")"
+        [[ -n $log_file ]] && print -r -- "  See the log for more details: $(ui_path "$log_file")"
         print -r -- "  $retry"
         return 1
     else
@@ -1040,11 +1063,17 @@ typeset -gi pkg_seen_taken=0
 
 # install_package NAME [ARGS...]: install package NAME, passing ARGS to the
 # manager, unless it's installed already. Records it, and the dependencies
-# it brings along, when this run installs it.
+# it brings along, when this run installs it. With opts[repair], reinstalls
+# it if the script installed it.
 install_package() {
     local version name
     local -i rc=0
     if version=$(pkg_version $1); then
+        if (( opts[repair] )) && state_has package $1; then
+            pkg_reinstall $1 && return 0
+            problems+=("$1 couldn't be reinstalled")
+            return 1
+        fi
         ui_ok "$1" "already installed ${c[dim]}($version)${c[reset]}"
         return 0
     fi
@@ -1083,7 +1112,8 @@ pip_user_packages() {
 
 # install_pip_packages: install PIP_PACKAGES into Homebrew's Python, and
 # record everything pip added, dependencies too, so uninstalling can remove
-# them.
+# them. With opts[repair], reinstalls those the script installed, at the
+# version they are.
 install_pip_packages() {
     local name version
     if (( ! opts[dry_run] )) && ! pkg_version python3 >/dev/null; then
@@ -1094,9 +1124,14 @@ install_pip_packages() {
         return 1
     fi
     local -a before=( ${(f)"$(pip_user_packages)"} ) after
+    local -a ours=( ${(f)"$(pip_names ${(f)"$(state_values pip)"})"} )
     for name in $PIP_PACKAGES; do
         if version=$(pip_version $name); then
-            ui_ok $name "already installed ${c[dim]}($version)${c[reset]}"
+            if (( opts[repair] && ${ours[(Ie)$(pip_names $name)]} )); then
+                pip_reinstall $name $version || problems+=("$name couldn't be reinstalled")
+            else
+                ui_ok $name "already installed ${c[dim]}($version)${c[reset]}"
+            fi
         elif ! pip_install $name; then
             problems+=("$name couldn't be installed")
         fi
@@ -1328,11 +1363,7 @@ uninstall_plan() {
     print -r -- "This removes what setup-yt-dlp installed with $PM_TITLE[$opts[manager]]:"
     (( $#packages )) && print -rf '  %-16s %s\n' Packages "${(j:, :)packages}"
     (( $#pips )) && print -rf '  %-16s %s\n' "Python packages" "${(j:, :)pips}"
-    if (( $#deps == 1 )); then
-        print -rf '  %-16s %s\n' Dependencies "1 that came with them, unless something else needs it"
-    elif (( $#deps )); then
-        print -rf '  %-16s %s\n' Dependencies "$#deps that came with them, unless something else needs them"
-    fi
+    (( $#deps )) && print -rf '  %-16s %s\n' Dependencies "$#deps that came with them"
     for file in $files; do
         print -rf '  %-16s %s\n' Settings "the setup-yt-dlp lines in $(ui_path "$file")"
     done
@@ -1760,7 +1791,7 @@ preflight() {
     fi
     mac_detect
     if [[ $mac_version == <->* ]] && (( ${mac_version%%.*} < 11 )); then
-        ui_warn "macOS $mac_version is older than macOS 11, the oldest version this script supports"
+        ui_warn "setup-yt-dlp doesn't support macOS $mac_version. It supports macOS 11 or later."
     fi
 }
 
@@ -1792,20 +1823,23 @@ cmd_install() {
     [[ $opts[manager] == homebrew ]] && homebrew_warn
     # Run again after installing: ask what to do, unless --yes or the lack
     # of a terminal makes it a repair.
-    if state_has_installed && (( ! opts[yes] )) && ui_can_ask; then
-        local version=$(pkg_version yt-dlp)
-        print
-        if [[ -n $version ]]; then
-            ui_choose "yt-dlp $version is set up already. What do you want to do?" \
-                "Repair: install anything that's missing" Uninstall Quit
-        else
-            ui_choose "setup-yt-dlp has run here before, but yt-dlp is missing. What do you want to do?" \
-                "Repair: install anything that's missing" Uninstall Quit
+    if state_has_installed; then
+        if (( ! opts[yes] )) && ui_can_ask; then
+            local version=$(pkg_version yt-dlp)
+            print
+            if [[ -n $version ]]; then
+                ui_choose "yt-dlp $version is set up already. What do you want to do?" \
+                    Repair Uninstall Quit
+            else
+                ui_choose "setup-yt-dlp has run here before, but yt-dlp is missing. What do you want to do?" \
+                    Repair Uninstall Quit
+            fi
+            case $REPLY in
+                2) uninstall_run; return ;;
+                3) return 0 ;;
+            esac
         fi
-        case $REPLY in
-            2) uninstall_run; return ;;
-            3) return 0 ;;
-        esac
+        opts[repair]=1
     fi
     install_run
 }

@@ -154,7 +154,7 @@ teardown() {
     assert_line '  ✓ yt-dlp_macos   installed 2026.10.26'
     assert_line "  ✗ ffmpeg         couldn't find the latest version"
     assert_line "    the latest ffprobe couldn't be found"
-    assert_line --regexp "^  The log has the details: $TMPDIR/setup-yt-dlp-standalone-[0-9-]+\.log\$"
+    assert_line --regexp "^  See the log for more details: $TMPDIR/setup-yt-dlp-standalone-[0-9-]+\.log\$"
     run -0 cat "$TMPDIR"/setup-yt-dlp-standalone-*.log
     assert_line --partial "couldn't look up the latest versions at riedl"
     assert_line 'curl: (22) The requested URL returned error: 404'

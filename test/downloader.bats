@@ -123,23 +123,71 @@ MANAGER=macports"
     assert_output "PREFIX=$BATS_TEST_TMPDIR/it\\'s"
 }
 
-@test "the saved script runs and updates yt-dlp with Homebrew" {
-    bash4 >/dev/null || skip "needs bash 4 or later to run the saved script"
+# run_homebrew [YTDLP [EJS]]: save the downloader for Homebrew, with yt-dlp
+# 1.0 and yt-dlp-ejs 1.0 installed and YTDLP and EJS the latest, and run it.
+# Quits at the menu. With FAIL=NAME, updating NAME fails, and Enter goes on
+# to the menu.
+run_homebrew() {
     use_manager homebrew
+    [[ -z ${FAIL-} ]] || fake_fails "$FAIL"
+    fake_installed brew yt-dlp
+    fake_installed pip yt-dlp-ejs
+    mkdir -p "$FAKE_STATE/brew-latest" "$FAKE_STATE/pip-latest"
+    [[ -z ${1-} ]] || echo "$1" >"$FAKE_STATE/brew-latest/yt-dlp"
+    [[ -z ${2-} ]] || echo "$2" >"$FAKE_STATE/pip-latest/yt-dlp-ejs"
     # In the prefix, where the saved script's PATH finds it.
     printf '#!/bin/sh\n' >"$PREFIX/bin/yt-dlp"
     chmod +x "$PREFIX/bin/yt-dlp"
     run -0 save homebrew
-    run -0 env PATH=/usr/bin:/bin "$SAVED" <<<q
+    local input=$'q\n'
+    [[ -z ${FAIL-} ]] || input=$'\n'$input
+    run -0 env PATH=/usr/bin:/bin "$SAVED" <<<"$input"
     assert_output --partial 'Goodbye!'
+}
+
+@test "the saved script runs and updates yt-dlp with Homebrew" {
+    bash4 >/dev/null || skip "needs bash 4 or later to run the saved script"
+    run_homebrew 2.0
+    assert_output --partial 'Checking for updates'
+    assert_output --partial 'Upgraded 1 package:'
+    assert_line 'yt-dlp 1.0 -> 2.0'
+    # Not brew's own lines.
+    refute_output --partial 'outdated'
+    refute_output --partial 'up to date'
     run -0 calls
     assert_line 'brew upgrade -q yt-dlp'
     assert_line 'python3 -m pip install --user --break-system-packages -Uq yt-dlp-ejs'
 }
 
-# run_macports VERSION: save the downloader for MacPorts, with yt-dlp
+@test "with Homebrew, the saved script names yt-dlp-ejs when pip updates it" {
+    bash4 >/dev/null || skip "needs bash 4 or later to run the saved script"
+    run_homebrew 2.0 1.1
+    assert_output --partial 'Upgraded 2 packages:'
+    assert_line 'yt-dlp 1.0 -> 2.0'
+    assert_line 'yt-dlp-ejs 1.0 -> 1.1'
+}
+
+@test "with Homebrew up to date, the saved script says so without a warning" {
+    bash4 >/dev/null || skip "needs bash 4 or later to run the saved script"
+    run_homebrew
+    assert_output --partial 'yt-dlp and yt-dlp-ejs are up to date.'
+    refute_output --partial 'already installed'
+}
+
+@test "with Homebrew, a failed update shows brew's error" {
+    bash4 >/dev/null || skip "needs bash 4 or later to run the saved script"
+    FAIL=yt-dlp run_homebrew 2.0
+    assert_output --partial "Couldn't update yt-dlp:"
+    assert_line 'Error: yt-dlp: Failed to download resource'
+    refute_output --partial 'up to date'
+    # It waited for Enter. Otherwise the menu would have read it.
+    refute_output --partial 'Invalid selection.'
+}
+
+# run_macports VERSION [INPUT]: save the downloader for MacPorts, with yt-dlp
 # 1.0 and yt-dlp-ejs 1.0 installed, and run it while ports.macports.org
-# says yt-dlp's version is VERSION. Quits at the menu.
+# says yt-dlp's version is VERSION, or is down without one. Types INPUT,
+# by default q to quit at the menu.
 run_macports() {
     use_manager macports
     fake_installed port yt-dlp
@@ -148,26 +196,40 @@ run_macports() {
     printf '#!/bin/sh\n' >"$PREFIX/bin/yt-dlp"
     chmod +x "$PREFIX/bin/yt-dlp"
     run -0 save macports
-    stub curl 'case $* in
+    if [[ -n $1 ]]; then
+        stub curl 'case $* in
     */yt-dlp/*) echo "{\"name\":\"yt-dlp\",\"version\":\"'"$1"'\",\"epoch\":0}" ;;
     *) echo "{\"name\":\"yt-dlp-ejs\",\"version\":\"1.0\",\"epoch\":0}" ;;
 esac'
+    else
+        stub curl 'echo "curl: (6) Could not resolve host: ports.macports.org" >&2; exit 6'
+    fi
     : >"$FAKE_STATE/calls"
-    run -0 env PATH="$STUBS:/usr/bin:/bin" "$SAVED" <<<q
+    run -0 env PATH="$STUBS:/usr/bin:/bin" "$SAVED" <<<"${2:-q}"
     assert_output --partial 'Goodbye!'
 }
 
 @test "with MacPorts up to date, the saved script needs no password" {
     bash4 >/dev/null || skip "needs bash 4 or later to run the saved script"
     run_macports 1.0
-    assert_output --partial 'yt-dlp is up to date.'
+    assert_output --partial 'yt-dlp and yt-dlp-ejs are up to date.'
     run -1 grep '^sudo' "$FAKE_STATE/calls"
+}
+
+@test "with ports.macports.org down, the saved script says so and waits" {
+    bash4 >/dev/null || skip "needs bash 4 or later to run the saved script"
+    run_macports '' $'\nq'
+    assert_output --partial "Couldn't check ports.macports.org for updates."
+    # It waited for Enter. Otherwise the menu would have read it.
+    refute_output --partial 'Invalid selection.'
+    refute_output --partial 'up to date'
 }
 
 @test "with a MacPorts update, the saved script updates only what changed" {
     bash4 >/dev/null || skip "needs bash 4 or later to run the saved script"
     run_macports 2.0
-    assert_output --partial "There's an update for yt-dlp. MacPorts needs your password to install it."
+    assert_output --partial 'Upgrading 1 package:'
+    assert_line 'yt-dlp 1.0 -> 2.0'
     run -0 grep '^sudo' "$FAKE_STATE/calls"
     assert_output 'sudo port -q selfupdate
 sudo port -qN upgrade yt-dlp'
