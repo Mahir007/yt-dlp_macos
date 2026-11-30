@@ -25,7 +25,7 @@ unalias -m '*'
 
 autoload -Uz is-at-least
 if ! is-at-least 5.8; then
-    print -ru2 -- "setup-yt-dlp: needs zsh 5.8 or later, but this is zsh $ZSH_VERSION."
+    print -ru2 -- "setup-yt-dlp: needs zsh 5.8 or later (macOS 11 or later). On older Macs, use setup-yt-dlp-standalone.zsh."
     exit 1
 fi
 
@@ -1791,7 +1791,7 @@ preflight() {
     fi
     mac_detect
     if [[ $mac_version == <->* ]] && (( ${mac_version%%.*} < 11 )); then
-        ui_warn "the script supports macOS 11 or later, not $mac_version"
+        ui_warn "setup-yt-dlp doesn't support macOS $mac_version. It supports macOS 11 or later."
     fi
 }
 

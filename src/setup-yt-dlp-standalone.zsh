@@ -1143,7 +1143,7 @@ preflight() {
         die "couldn't tell which version of macOS this is"
     fi
     if ! is-at-least 10.15 $mac_version; then
-        ui_warn "the script supports macOS 10.15 or later, not $mac_version"
+        ui_warn "setup-yt-dlp-standalone doesn't support macOS $mac_version. It supports macOS 10.15 or later."
     fi
     if [[ $(sysctl -n hw.optional.arm64 2>/dev/null) == 1 ]]; then
         mac_arch=arm64

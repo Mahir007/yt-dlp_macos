@@ -91,7 +91,7 @@ Run 'setup-yt-dlp-standalone.zsh --help' to see the options."
 @test "it warns on macOS older than 10.15" {
     macos 10.14.6
     run -0 --separate-stderr in_script preflight
-    assert_stderr 'warning: the script supports macOS 10.15 or later, not 10.14.6'
+    assert_stderr "warning: setup-yt-dlp-standalone doesn't support macOS 10.14.6. It supports macOS 10.15 or later."
 }
 
 @test "it doesn't warn on macOS 10.15 or later" {
