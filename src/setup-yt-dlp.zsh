@@ -314,7 +314,7 @@ sudo_begin() {
     (( sudo_keepalive_pid || opts[dry_run] )) && return 0
     if ! sudo -n -v 2>/dev/null; then
         print -r -- "$1"
-        sudo -v -p "Password for %u: " || die "couldn't get administrator access"
+        sudo -v || die "couldn't get administrator access"
         sudo_asked=1
     fi
     {
@@ -1007,7 +1007,7 @@ finish() {
         for line in $problems; do
             print -r -- "    $line"
         done
-        [[ -n $log_file ]] && print -r -- "  The log has the details: $(ui_path "$log_file")"
+        [[ -n $log_file ]] && print -r -- "  See the log for more details: $(ui_path "$log_file")"
         print -r -- "  $retry"
         return 1
     else
@@ -1328,11 +1328,7 @@ uninstall_plan() {
     print -r -- "This removes what setup-yt-dlp installed with $PM_TITLE[$opts[manager]]:"
     (( $#packages )) && print -rf '  %-16s %s\n' Packages "${(j:, :)packages}"
     (( $#pips )) && print -rf '  %-16s %s\n' "Python packages" "${(j:, :)pips}"
-    if (( $#deps == 1 )); then
-        print -rf '  %-16s %s\n' Dependencies "1 that came with them, unless something else needs it"
-    elif (( $#deps )); then
-        print -rf '  %-16s %s\n' Dependencies "$#deps that came with them, unless something else needs them"
-    fi
+    (( $#deps )) && print -rf '  %-16s %s\n' Dependencies "$#deps that came with them"
     for file in $files; do
         print -rf '  %-16s %s\n' Settings "the setup-yt-dlp lines in $(ui_path "$file")"
     done
@@ -1760,7 +1756,7 @@ preflight() {
     fi
     mac_detect
     if [[ $mac_version == <->* ]] && (( ${mac_version%%.*} < 11 )); then
-        ui_warn "macOS $mac_version is older than macOS 11, the oldest version this script supports"
+        ui_warn "the script supports macOS 11 or later, not $mac_version"
     fi
 }
 
@@ -1797,10 +1793,10 @@ cmd_install() {
         print
         if [[ -n $version ]]; then
             ui_choose "yt-dlp $version is set up already. What do you want to do?" \
-                "Repair: install anything that's missing" Uninstall Quit
+                Repair Uninstall Quit
         else
             ui_choose "setup-yt-dlp has run here before, but yt-dlp is missing. What do you want to do?" \
-                "Repair: install anything that's missing" Uninstall Quit
+                Repair Uninstall Quit
         fi
         case $REPLY in
             2) uninstall_run; return ;;

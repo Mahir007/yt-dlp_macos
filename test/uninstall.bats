@@ -83,7 +83,7 @@ brew uninstall --formula bash"
     assert_output --partial "This removes what setup-yt-dlp installed with Homebrew:
   Packages         yt-dlp, deno, python3, atomicparsley, ffmpeg, bash
   Python packages  yt-dlp-ejs, websockets, urllib3, requests, pycryptodomex, mutagen, curl-cffi, certifi
-  Dependencies     2 that came with them, unless something else needs them
+  Dependencies     2 that came with them
   Settings         the setup-yt-dlp lines in ~/.zshrc
 Uninstall these? [y/N] "
 }
@@ -163,7 +163,7 @@ websockets'
     assert_output --regexp "
 ✗ Finished in [0-9]+s, with problems:
     deno couldn't be uninstalled
-  The log has the details: ~/Library/Logs/yt-dlp-setup/[0-9-]+\.log
+  See the log for more details: ~/Library/Logs/yt-dlp-setup/[0-9-]+\.log
   Run with --uninstall again to retry\.$"
     run -0 grep -v -e '^#' -e '^format=' "$STATE"
     assert_output 'manager=homebrew
@@ -244,7 +244,7 @@ none'
     # The second Enter says no to downloading YouTube Downloader Pro.
     run -0 answer '\n\n'
     assert_output --partial 'yt-dlp 1.0 is set up already. What do you want to do?
-  1) Repair: install anything that'\''s missing
+  1) Repair
   2) Uninstall
   3) Quit
 Choose 1-3 [1]: '

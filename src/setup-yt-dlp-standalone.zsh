@@ -226,7 +226,7 @@ log_open() {
 # log_keep: keep the log after the script ends, and say where it is.
 log_keep() {
     [[ -n $log_file ]] || return 0
-    (( log_kept )) || print -r -- "  The log has the details: $(ui_path "$log_file")"
+    (( log_kept )) || print -r -- "  See the log for more details: $(ui_path "$log_file")"
     log_kept=1
 }
 
@@ -321,7 +321,7 @@ sudo_begin() {
     (( sudo_keepalive_pid )) && return 0
     if ! sudo -n -v 2>/dev/null; then
         print -r -- "$1"
-        sudo -v -p "Password for %u: " || die "couldn't get administrator access"
+        sudo -v || die "couldn't get administrator access"
         sudo_asked=1
     fi
     {
@@ -1143,7 +1143,7 @@ preflight() {
         die "couldn't tell which version of macOS this is"
     fi
     if ! is-at-least 10.15 $mac_version; then
-        ui_warn "macOS $mac_version is older than macOS 10.15, the oldest version this script supports"
+        ui_warn "the script supports macOS 10.15 or later, not $mac_version"
     fi
     if [[ $(sysctl -n hw.optional.arm64 2>/dev/null) == 1 ]]; then
         mac_arch=arm64

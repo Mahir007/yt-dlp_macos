@@ -123,7 +123,7 @@ created=$HOME/.zshrc"
     assert_output --regexp "
 ✗ Finished in [0-9]+s, with problems:
     deno couldn't be installed
-  The log has the details: ~/Library/Logs/yt-dlp-setup/[0-9-]+\.log
+  See the log for more details: ~/Library/Logs/yt-dlp-setup/[0-9-]+\.log
   Run the script again to retry\.$"
     run -0 recorded
     refute_line package=deno

@@ -91,7 +91,7 @@ Run 'setup-yt-dlp-standalone.zsh --help' to see the options."
 @test "it warns on macOS older than 10.15" {
     macos 10.14.6
     run -0 --separate-stderr in_script preflight
-    assert_stderr 'warning: macOS 10.14.6 is older than macOS 10.15, the oldest version this script supports'
+    assert_stderr 'warning: the script supports macOS 10.15 or later, not 10.14.6'
 }
 
 @test "it doesn't warn on macOS 10.15 or later" {
