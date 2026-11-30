@@ -5,6 +5,7 @@
 # as a dependency. Installing ffmpeg also installs libvpx and x265, as its
 # dependencies. Every call is logged to $FAKE_STATE/calls. Creating
 # $FAKE_STATE/fail/NAME makes installing or uninstalling NAME fail.
+# $FAKE_STATE/brew-latest/NAME holds a newer version for `brew upgrade`.
 set -u
 state=$FAKE_STATE/brew deps=$FAKE_STATE/brew-deps requested=$FAKE_STATE/brew-requested
 echo "brew $*" >>"$FAKE_STATE/calls"
@@ -95,6 +96,21 @@ case ${1-} in
             rm -f "$state/$name" "$deps/$name" "$requested/$name"
             echo "Uninstalling $name..."
         done
+        ;;
+    upgrade)
+        # brew upgrade -q NAME, which says so on stderr when NAME is up to
+        # date.
+        name=$(resolve "${!#}")
+        installed "$name" || { echo "Error: $name not installed" >&2; exit 1; }
+        old=$(cat "$state/$name")
+        new=$(cat "$FAKE_STATE/brew-latest/$name" 2>/dev/null || echo "$old")
+        if [[ $new == "$old" ]]; then
+            echo "Warning: $name $old already installed" >&2
+        else
+            echo "==> Upgrading 1 outdated package:"
+            echo "$name $old -> $new"
+            echo "$new" >"$state/$name"
+        fi
         ;;
     autoremove)
         # brew autoremove --dry-run: formulae installed as dependencies that

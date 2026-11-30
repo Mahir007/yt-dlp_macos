@@ -53,8 +53,8 @@ check_dependencies() {
     fi
 }
 
-# Print the ports, of yt-dlp and yt-dlp-ejs, whose version on
-# ports.macports.org differs from the one installed. Unlike `port
+# Print "NAME INSTALLED LATEST" for each of yt-dlp and yt-dlp-ejs whose
+# version on ports.macports.org differs from the one installed. Unlike `port
 # selfupdate`, this needs no password.
 macports_outdated() {
     local name installed latest
@@ -68,7 +68,7 @@ macports_outdated() {
         latest=$(curl -fsSL --max-time 10 "https://ports.macports.org/api/v1/ports/$name/" 2>/dev/null |
             grep -o '"version": *"[^"]*"' | head -1 | cut -d'"' -f4)
         if [[ -n $latest && $latest != "$installed" ]]; then
-            echo "$name"
+            echo "$name $installed $latest"
         fi
     done
 }
@@ -77,18 +77,35 @@ update_ytdlp() {
     print_header "Checking for Updates"
     case $MANAGER in
         homebrew)
-            brew upgrade -q yt-dlp || true
+            local before rc
+            before=$(brew list --formula --versions yt-dlp 2>/dev/null)
+            # brew warns that yt-dlp is "already installed" when it's up to
+            # date.
+            brew upgrade -q yt-dlp 2>&1 | grep -v ' already installed$'
+            rc=${PIPESTATUS[0]}
             python3 -m pip install --user --break-system-packages -Uq yt-dlp-ejs || true
+            if ((rc == 0)) && [[ $(brew list --formula --versions yt-dlp 2>/dev/null) == "$before" ]]; then
+                success "yt-dlp is up to date."
+            fi
             ;;
         macports)
-            local -a outdated
-            read -ra outdated <<< "$(macports_outdated | tr '\n' ' ')"
-            if ((${#outdated[@]} == 0)); then
+            local -a lines names
+            local line name installed latest
+            mapfile -t lines < <(macports_outdated)
+            if ((${#lines[@]} == 0)); then
                 success "yt-dlp is up to date."
             else
-                info "There's an update for ${outdated[*]}. MacPorts needs your password to install it."
+                # As Homebrew shows it.
+                local packages="${#lines[@]} outdated packages"
+                ((${#lines[@]} == 1)) && packages="1 outdated package"
+                echo -e "${BLUE}==>${NC} ${BOLD}Upgrading $packages:${NC}"
+                for line in "${lines[@]}"; do
+                    read -r name installed latest <<< "$line"
+                    echo "$name $installed -> $latest"
+                    names+=("$name")
+                done
                 if sudo port -q selfupdate; then
-                    sudo port -qN upgrade "${outdated[@]}" || true
+                    sudo port -qN upgrade "${names[@]}" || true
                 fi
             fi
             ;;

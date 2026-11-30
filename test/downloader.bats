@@ -123,18 +123,39 @@ MANAGER=macports"
     assert_output "PREFIX=$BATS_TEST_TMPDIR/it\\'s"
 }
 
-@test "the saved script runs and updates yt-dlp with Homebrew" {
-    bash4 >/dev/null || skip "needs bash 4 or later to run the saved script"
+# run_homebrew [VERSION]: save the downloader for Homebrew, with yt-dlp 1.0
+# installed and VERSION the latest, and run it. Quits at the menu.
+run_homebrew() {
     use_manager homebrew
+    fake_installed brew yt-dlp
+    if [[ -n ${1-} ]]; then
+        mkdir -p "$FAKE_STATE/brew-latest"
+        echo "$1" >"$FAKE_STATE/brew-latest/yt-dlp"
+    fi
     # In the prefix, where the saved script's PATH finds it.
     printf '#!/bin/sh\n' >"$PREFIX/bin/yt-dlp"
     chmod +x "$PREFIX/bin/yt-dlp"
     run -0 save homebrew
     run -0 env PATH=/usr/bin:/bin "$SAVED" <<<q
     assert_output --partial 'Goodbye!'
+}
+
+@test "the saved script runs and updates yt-dlp with Homebrew" {
+    bash4 >/dev/null || skip "needs bash 4 or later to run the saved script"
+    run_homebrew 2.0
+    assert_output --partial '==> Upgrading 1 outdated package:
+yt-dlp 1.0 -> 2.0'
+    refute_output --partial 'up to date'
     run -0 calls
     assert_line 'brew upgrade -q yt-dlp'
     assert_line 'python3 -m pip install --user --break-system-packages -Uq yt-dlp-ejs'
+}
+
+@test "with Homebrew up to date, the saved script says so without a warning" {
+    bash4 >/dev/null || skip "needs bash 4 or later to run the saved script"
+    run_homebrew
+    assert_output --partial 'yt-dlp is up to date.'
+    refute_output --partial 'already installed'
 }
 
 # run_macports VERSION: save the downloader for MacPorts, with yt-dlp
@@ -167,7 +188,8 @@ esac'
 @test "with a MacPorts update, the saved script updates only what changed" {
     bash4 >/dev/null || skip "needs bash 4 or later to run the saved script"
     run_macports 2.0
-    assert_output --partial "There's an update for yt-dlp. MacPorts needs your password to install it."
+    assert_output --partial 'Upgrading 1 outdated package:'
+    assert_line 'yt-dlp 1.0 -> 2.0'
     run -0 grep '^sudo' "$FAKE_STATE/calls"
     assert_output 'sudo port -q selfupdate
 sudo port -qN upgrade yt-dlp'
