@@ -319,7 +319,7 @@ YouTube Downloader Pro.command"
     run -0 answer 'y\n' 'main --no-color'
     assert_output --regexp "Open a new terminal window to start using it\\.
 
-It comes with a yt-dlp config, saved as ~/\\.config/yt-dlp/config\\.
+YouTube Downloader Pro comes with the yt-dlp config it's made to use\\.
 Do you want to download the YouTube Downloader Pro script\\? \\[y/N\\] Not saved\\.$"
 }
 

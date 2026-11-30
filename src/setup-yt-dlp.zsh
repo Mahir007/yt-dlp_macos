@@ -1259,7 +1259,7 @@ downloader_offer() {
     local file
     print
     config_existing >/dev/null ||
-        print -r -- "It comes with a yt-dlp config, saved as $(ui_path "$CONFIG_FILE")."
+        print -r -- "${c[dim]}YouTube Downloader Pro comes with the yt-dlp config it's made to use.${c[reset]}"
     ui_confirm "Do you want to download the YouTube Downloader Pro script?" || return 0
     if ! file=$(downloader_choose); then
         print -r -- "Not saved."

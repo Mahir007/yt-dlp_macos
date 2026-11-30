@@ -163,7 +163,6 @@ echo "ERROR: Unable to write to /usr/local/bin/yt-dlp_macos" >&2; exit 1\n' >"$S
     run -0 setup_script --downloader
     assert_line '▸ yt-dlp config'
     assert_line --regexp '^  ✓ ~/\.config/yt-dlp/config +saved$'
-    assert_line '    aria2c isn'\''t installed, so --downloader aria2c is commented out.'
     run -1 diff "$CONFIG" "$CONFIG_SAVED"
     assert_output '14c14
 <  --downloader aria2c
@@ -179,8 +178,7 @@ echo "ERROR: Unable to write to /usr/local/bin/yt-dlp_macos" >&2; exit 1\n' >"$S
     stub osascript 'echo "$HOME/Downloads/Pro"'
     run -0 answer 'y\n' 'main --no-color --optional'
     assert_output --partial '✓ aria2c         installed 1.35.0'
-    assert_line 'It comes with a yt-dlp config, saved as ~/.config/yt-dlp/config.'
-    refute_line --partial 'commented out'
+    assert_line "YouTube Downloader Pro comes with the yt-dlp config it's made to use."
     run -0 cmp "$CONFIG" "$CONFIG_SAVED"
 }
 

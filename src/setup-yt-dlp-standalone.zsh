@@ -993,7 +993,7 @@ downloader_offer() {
     local file
     print
     config_existing >/dev/null ||
-        print -r -- "It comes with a yt-dlp config, saved as $(ui_path "$CONFIG_FILE")."
+        print -r -- "${c[dim]}YouTube Downloader Pro comes with the yt-dlp config it's made to use.${c[reset]}"
     ui_confirm "Do you want to download the YouTube Downloader Pro script?" || return 0
     if ! file=$(downloader_choose); then
         print -r -- "Not saved."
@@ -1099,10 +1099,11 @@ config_existing() {
 
 # config_save: download yt-dlp's config and save it as CONFIG_FILE, in a
 # section of its own, unless yt-dlp has a user config already. Without
-# aria2c in BIN_DIR, its --downloader aria2c line is commented out.
+# aria2c in BIN_DIR, its --downloader aria2c line is commented out, though
+# yt-dlp would fall back to its own downloader.
 config_save() {
     local text old nl=$'\n'
-    local -i got=0 aria2=1
+    local -i got=0
     local -a match mbegin mend
     ui_section "yt-dlp config"
     if old=$(config_existing); then
@@ -1130,7 +1131,6 @@ config_save() {
         return 1
     fi
     if [[ ! -x $BIN_DIR/aria2c ]]; then
-        aria2=0
         text=$nl$text
         text=${text//(#b)${nl}[[:blank:]]#(--downloader[[:blank:]]##aria2c)/${nl}# $match[1]}
         text=${text#$nl}
@@ -1141,7 +1141,6 @@ config_save() {
     fi
     log_note "$(ui_path "$CONFIG_FILE"): yt-dlp's config saved"
     ui_ok "$(ui_path "$CONFIG_FILE")" saved
-    (( aria2 )) || ui_detail "aria2c isn't installed, so --downloader aria2c is commented out."
 }
 
 # downloader_target: print where --downloader saves: the path given with
