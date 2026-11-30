@@ -37,7 +37,7 @@ Anything you already have is left as it is. If you keep your zsh files in `$ZDOT
 | `-m`, `--manager <name>` | Use `homebrew` or `macports`. Without it, the script uses the one it used before, or the one that's installed, and asks if both are. |
 | `-u`, `--uninstall` | Remove what the script installed. |
 | `-s`, `--status` | Show what's installed. |
-| `-d`, `--downloader [<path>]` | Only save [YouTube Downloader Pro](#youtube-downloader-pro), to a folder or a file name. The default is `~/Downloads`. Installs nothing. |
+| `-d`, `--downloader [<path>]` | Only save [YouTube Downloader Pro](#youtube-downloader-pro) and yt-dlp's config. YouTube Downloader Pro goes to a folder or a file name; the default is `~/Downloads`. Installs nothing. |
 | `-n`, `--dry-run` | Show what would be done without changing anything. |
 | `-y`, `--yes` | Don't ask questions. Picks Homebrew when both are installed, or MacPorts if Homebrew doesn't support the Mac. |
 | `-v`, `--verbose` | Show the output of brew, port and pip as they run. |
@@ -55,6 +55,8 @@ YouTube Downloader Pro is a menu for downloading audio (MP3 or FLAC), video (MP4
 
 The script fills it in for the package manager it used. Each time it starts, it updates yt-dlp. With MacPorts, it asks for your password only when there's an update.
 
+Saving it also saves [yt-dlp's config](src/yt-dlp.conf) as `~/.config/yt-dlp/config`, or in `$XDG_CONFIG_HOME`. yt-dlp then uses it for every download, not only YouTube Downloader Pro's. If yt-dlp already has a config, the script leaves it alone and saves none.
+
 To save it without installing anything, for example to get it again:
 
 ```sh
@@ -69,7 +71,7 @@ If the file is there already, the script asks before replacing it, or replaces i
 ./setup-yt-dlp.zsh --uninstall
 ```
 
-The script lists what it will remove and asks before it starts. It removes only what it installed: packages you had before stay, and so do dependencies and Python packages that something else needs. It takes its block out of `~/.zshrc`, and deletes the file if it created it and nothing else has been added. With MacPorts, `port select` goes back to what it was. A saved YouTube Downloader Pro is left alone.
+The script lists what it will remove and asks before it starts. It removes only what it installed: packages you had before stay, and so do dependencies and Python packages that something else needs. It takes its block out of `~/.zshrc`, and deletes the file if it created it and nothing else has been added. With MacPorts, `port select` goes back to what it was. A saved YouTube Downloader Pro and yt-dlp's config are left alone.
 
 What the script installed is recorded in `~/Library/Application Support/yt-dlp-setup/state`. If that file is deleted, `--uninstall` has nothing to remove.
 
@@ -103,7 +105,7 @@ An ffmpeg or ffprobe the script didn't install, such as Homebrew's, is left alon
 | ------ | - |
 | `-U`, `--update` | Also update what's installed to the latest versions. Without it, the script only installs what's missing. |
 | `--optional` | Also install aria2c. Once it's installed, `--update` updates it without `--optional`. |
-| `-d`, `--downloader [<path>]` | Only save YouTube Downloader Pro, to a folder or a file name. The default is `~/Downloads`. Installs nothing. |
+| `-d`, `--downloader [<path>]` | Only save YouTube Downloader Pro and yt-dlp's config. YouTube Downloader Pro goes to a folder or a file name; the default is `~/Downloads`. Installs nothing. |
 | `-n`, `--dry-run` | Show what would be done without changing anything. |
 | `-y`, `--yes` | Don't ask questions. |
 | `-v`, `--verbose` | Show the output of the downloads. |
@@ -111,9 +113,9 @@ An ffmpeg or ffprobe the script didn't install, such as Homebrew's, is left alon
 | `-h`, `--help` | Show the options. |
 | `-V`, `--version` | Show the version. |
 
-At the end of an install, it offers YouTube Downloader Pro, as `setup-yt-dlp.zsh` does. This version runs on macOS's own bash and uses `yt-dlp_macos`. Each time it starts, it runs `yt-dlp_macos -U`. That needs write access to `/usr/local/bin`; if it fails, run the script with `--update` instead.
+At the end of an install, it offers YouTube Downloader Pro and yt-dlp's config, as `setup-yt-dlp.zsh` does. If aria2c isn't installed, the config's `--downloader aria2c` line is commented out. This version runs on macOS's own bash and uses `yt-dlp_macos`. Each time it starts, it runs `yt-dlp_macos -U`. That needs write access to `/usr/local/bin`; if it fails, run the script with `--update` instead.
 
-The script writes nothing outside `/usr/local/bin` and the plugin's folder, except the YouTube Downloader Pro you choose to save. If something fails, it keeps a log in the temporary folder and shows its path.
+The script writes nothing outside `/usr/local/bin` and the plugin's folder, except YouTube Downloader Pro and yt-dlp's config when you choose to save them. If something fails, it keeps a log in the temporary folder and shows its path.
 
 ## Troubleshooting
 

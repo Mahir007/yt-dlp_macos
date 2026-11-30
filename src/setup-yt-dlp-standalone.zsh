@@ -58,8 +58,9 @@ typeset -gra TOOLS=(yt-dlp_macos ffmpeg ffprobe)
 typeset -gr OPTIONAL_TOOL=aria2c
 
 # The plugin goes where yt-dlp looks for plugins, in a folder of its own.
+typeset -gr CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config}
 typeset -gr PLUGIN=yt-dlp-apple-webkit-jsi
-typeset -gr PLUGIN_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/yt-dlp/plugins/$PLUGIN
+typeset -gr PLUGIN_DIR=$CONFIG_HOME/yt-dlp/plugins/$PLUGIN
 
 # yt-dlp_macos and the plugin come from their releases on GitHub. ffmpeg and
 # ffprobe come from martin-riedl.de, whose builds need macOS 12 or later, or on
@@ -956,21 +957,31 @@ finish() {
 typeset -gr DOWNLOADER_REPO=Mahir007/yt-dlp_macos
 typeset -gr DOWNLOADER_PATH=src/youtube-downloader-pro-standalone.command
 typeset -gr DOWNLOADER_NAME='YouTube Downloader Pro.command'
+# yt-dlp's config, saved with YouTube Downloader Pro, where yt-dlp looks
+# for it.
+typeset -gr CONFIG_PATH=src/yt-dlp.conf
+typeset -gr CONFIG_FILE=$CONFIG_HOME/yt-dlp/config
 
-# The download, until downloader_save has read it.
+# The download, until downloader_save or config_save has read it.
 typeset -g downloader_tmp=''
 
-# downloader_url: print where to download it from: the release's
-# tag, which for a pre-release is its version without the +<commit>, the
-# commit a CI build was made from, or main for the script in the repository.
-downloader_url() {
+# repo_url PATH: print where to download PATH in the repository from: the
+# release's tag, which for a pre-release is its version without the
+# +<commit>, the commit a CI build was made from, or main for the script in
+# the repository.
+repo_url() {
     local ref=v${SETUP_VERSION%%+*}
     if [[ $SETUP_VERSION == *-dev ]]; then
         ref=main
     elif [[ $SETUP_VERSION == *-dev+* ]]; then
         ref=${SETUP_VERSION#*+}
     fi
-    print -r -- "https://raw.githubusercontent.com/$DOWNLOADER_REPO/$ref/$DOWNLOADER_PATH"
+    print -r -- "https://raw.githubusercontent.com/$DOWNLOADER_REPO/$ref/$1"
+}
+
+# downloader_url: print where to download YouTube Downloader Pro from.
+downloader_url() {
+    repo_url $DOWNLOADER_PATH
 }
 
 # downloader_offer: ask whether to save YouTube Downloader Pro, and where.
@@ -981,13 +992,15 @@ downloader_offer() {
     { ui_can_ask && (( $+commands[osascript] )) } || return 0
     local file
     print
+    config_existing >/dev/null ||
+        print -r -- "It comes with a yt-dlp config, saved as $(ui_path "$CONFIG_FILE")."
     ui_confirm "Do you want to download the YouTube Downloader Pro script?" || return 0
     if ! file=$(downloader_choose); then
         print -r -- "Not saved."
         return 0
     fi
     ui_section "YouTube Downloader Pro"
-    if ! downloader_save "$file"; then
+    if ! { downloader_save "$file" && config_save }; then
         print
         log_keep
         return 1
@@ -1052,6 +1065,68 @@ downloader_save() {
     ui_ok "$(ui_path "$file")" saved
 }
 
+# config_existing: print the first user config yt-dlp would read, if there
+# is one. yt-dlp reads only that one, so a config saved in CONFIG_FILE
+# could hide one further down the list.
+config_existing() {
+    local file
+    for file in $CONFIG_HOME/yt-dlp.conf $CONFIG_HOME/yt-dlp/config{,.txt} \
+            $HOME/yt-dlp.conf{,.txt} $HOME/.yt-dlp/config{,.txt}; do
+        if [[ -e $file || -L $file ]]; then
+            print -r -- $file
+            return 0
+        fi
+    done
+    return 1
+}
+
+# config_save: download yt-dlp's config and save it as CONFIG_FILE, in a
+# section of its own, unless yt-dlp has a user config already. Without
+# aria2c, its --downloader aria2c line is commented out.
+config_save() {
+    local text old nl=$'\n'
+    local -i got=0 aria2=1
+    local -a match mbegin mend
+    ui_section "yt-dlp config"
+    if old=$(config_existing); then
+        ui_skip "$(ui_path "$old")" "left alone: yt-dlp has a config already"
+        return 0
+    fi
+    if (( opts[dry_run] )); then
+        ui_skip download "would download $(repo_url $CONFIG_PATH)"
+        ui_skip "$(ui_path "$CONFIG_FILE")" "would be saved"
+        return 0
+    fi
+    downloader_tmp=${TMPDIR:-/tmp}/setup-yt-dlp-standalone-$$.conf
+    if run_step download downloading downloaded -- \
+            curl -fsSL --retry 2 -o $downloader_tmp "$(repo_url $CONFIG_PATH)"; then
+        file_read $downloader_tmp
+        text=$REPLY
+        got=1
+    fi
+    zf_rm -f -- $downloader_tmp
+    downloader_tmp=''
+    (( got )) || return 1
+
+    if [[ $text != '# yt-dlp config from '* ]]; then
+        ui_fail "$(ui_path "$CONFIG_FILE")" "not saved: the download isn't yt-dlp's config"
+        return 1
+    fi
+    if [[ ! -x $BIN_DIR/aria2c ]] && (( ! $+commands[aria2c] )); then
+        aria2=0
+        text=$nl$text
+        text=${text//(#b)${nl}[[:blank:]]#(--downloader[[:blank:]]##aria2c)/${nl}# $match[1]}
+        text=${text#$nl}
+    fi
+    if ! { zf_mkdir -p ${CONFIG_FILE:h} && file_write $CONFIG_FILE "$text" }; then
+        ui_fail "$(ui_path "$CONFIG_FILE")" "couldn't be written"
+        return 1
+    fi
+    log_note "$(ui_path "$CONFIG_FILE"): yt-dlp's config saved"
+    ui_ok "$(ui_path "$CONFIG_FILE")" saved
+    (( aria2 )) || ui_detail "aria2c isn't installed, so --downloader aria2c is commented out."
+}
+
 # downloader_target: print where --downloader saves: the path given with
 # it, or ~/Downloads. A folder gets the file's usual name in it.
 downloader_target() {
@@ -1080,7 +1155,7 @@ cmd_downloader() {
         fi
     fi
     ui_section "YouTube Downloader Pro"
-    if ! downloader_save "$file"; then
+    if ! { downloader_save "$file" && config_save }; then
         print
         log_keep
         return 1
@@ -1106,7 +1181,8 @@ ${c[bold]}Options:${c[reset]}
       --optional   Also install aria2c, for yt-dlp's --downloader aria2c
   -d, --downloader [<path>]
                    Only save YouTube Downloader Pro, to the file or
-                   folder <path> or to ~/Downloads. Installs nothing.
+                   folder <path> or to ~/Downloads, and yt-dlp's
+                   config. Installs nothing.
   -n, --dry-run    Show what would be done without changing anything
   -y, --yes        Don't ask questions
   -v, --verbose    Show the output of the downloads

@@ -11,7 +11,10 @@ setup() {
     local dir=$FAKE_WEB/raw.githubusercontent.com/Mahir007/yt-dlp_macos/main/src
     mkdir -p "$dir" "$HOME/Downloads"
     cp "$DOWNLOADER" "$dir/"
+    CONFIG=$TEST_ROOT/src/yt-dlp.conf
+    cp "$CONFIG" "$dir/"
     SAVED="$HOME/Downloads/YouTube Downloader Pro.command"
+    CONFIG_SAVED=$HOME/.config/yt-dlp/config
 }
 
 teardown() {
@@ -151,4 +154,62 @@ echo "ERROR: Unable to write to /usr/local/bin/yt-dlp_macos" >&2; exit 1\n' >"$S
     # It waited for Enter. Otherwise the menu would have read it.
     refute_output --partial 'Invalid selection.'
     assert_output --partial 'Goodbye!'
+}
+
+@test "yt-dlp's config is saved with it, with aria2c commented out when it isn't installed" {
+    run -0 setup_script --downloader
+    assert_line '▸ yt-dlp config'
+    assert_line --regexp '^  ✓ ~/\.config/yt-dlp/config +saved$'
+    assert_line '    aria2c isn'\''t installed, so --downloader aria2c is commented out.'
+    run -1 diff "$CONFIG" "$CONFIG_SAVED"
+    assert_output '14c14
+<  --downloader aria2c
+---
+> # --downloader aria2c'
+}
+
+@test "with aria2c installed, the config keeps --downloader aria2c" {
+    publish_ytdlp 2026.10.26
+    publish_riedl amd64 9.0.2
+    publish_plugin 0.1.1
+    publish_aria2 1.37.0 1.35.0:mac
+    stub osascript 'echo "$HOME/Downloads/Pro"'
+    run -0 answer 'y\n' 'main --no-color --optional'
+    assert_output --partial '✓ aria2c         installed 1.35.0'
+    assert_line 'It comes with a yt-dlp config, saved as ~/.config/yt-dlp/config.'
+    refute_line --partial 'commented out'
+    run -0 cmp "$CONFIG" "$CONFIG_SAVED"
+}
+
+@test "a config yt-dlp already reads is left alone" {
+    echo mine >"$HOME/yt-dlp.conf"
+    run -0 setup_script --downloader
+    assert_line --regexp '^  – ~/yt-dlp\.conf +left alone: yt-dlp has a config already$'
+    assert [ ! -e "$CONFIG_SAVED" ]
+    mkdir -p "$HOME/.config/yt-dlp"
+    echo mine >"$CONFIG_SAVED"
+    run -0 setup_script --downloader --yes
+    assert_line --regexp '^  – ~/\.config/yt-dlp/config +left alone: yt-dlp has a config already$'
+    run -0 cat "$CONFIG_SAVED"
+    assert_output mine
+}
+
+@test "with a config already there, the question doesn't mention one" {
+    mkdir -p "$HOME/.config/yt-dlp"
+    echo mine >"$CONFIG_SAVED"
+    run -0 answer '\n' 'opts[color]=never; ui_init; downloader_offer'
+    refute_output --partial 'yt-dlp config'
+}
+
+@test "--downloader --dry-run doesn't save the config" {
+    run -0 setup_script --downloader --dry-run
+    assert_line '  – download       would download https://raw.githubusercontent.com/Mahir007/yt-dlp_macos/main/src/yt-dlp.conf'
+    assert [ ! -e "$CONFIG_SAVED" ]
+}
+
+@test "a download that isn't the config isn't saved" {
+    echo '<html>' >"$FAKE_WEB/raw.githubusercontent.com/Mahir007/yt-dlp_macos/main/src/yt-dlp.conf"
+    run -1 setup_script --downloader
+    assert_line --regexp "^  ✗ ~/\\.config/yt-dlp/config +not saved: the download isn't yt-dlp's config$"
+    assert [ ! -e "$CONFIG_SAVED" ]
 }
