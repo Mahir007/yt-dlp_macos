@@ -55,9 +55,11 @@ check_dependencies() {
 
 # Print "NAME INSTALLED LATEST" for each of yt-dlp and yt-dlp-ejs whose
 # version on ports.macports.org differs from the one installed. Unlike `port
-# selfupdate`, this needs no password.
+# selfupdate`, this needs no password. Fails if it couldn't find a latest
+# version.
 macports_outdated() {
     local name installed latest
+    local -i rc=0
     for name in yt-dlp yt-dlp-ejs; do
         # "  yt-dlp @2026.10.22_0 (active)"
         installed=$(port -q installed "$name" 2>/dev/null | awk '/\(active\)/ { print $2; exit }')
@@ -67,10 +69,13 @@ macports_outdated() {
         # {"name":"yt-dlp","portdir":"net/youtube-dl","version":"2026.10.26",...
         latest=$(curl -fsSL --max-time 10 "https://ports.macports.org/api/v1/ports/$name/" 2>/dev/null |
             grep -o '"version": *"[^"]*"' | head -1 | cut -d'"' -f4)
-        if [[ -n $latest && $latest != "$installed" ]]; then
+        if [[ -z $latest ]]; then
+            rc=1
+        elif [[ $latest != "$installed" ]]; then
             echo "$name $installed $latest"
         fi
     done
+    return $rc
 }
 
 # Print the version of yt-dlp from Homebrew, or of yt-dlp-ejs from pip.
@@ -91,7 +96,8 @@ heading() {
 }
 
 # update_homebrew: upgrade yt-dlp with brew and yt-dlp-ejs with pip, and say
-# what changed. Their own output is shown only if they fail.
+# what changed. Their own output is shown only if they fail, and so is
+# this function's status.
 update_homebrew() {
     local old_ytdlp old_ejs new_ytdlp new_ejs out
     local -i failed=0
@@ -118,35 +124,46 @@ update_homebrew() {
     elif ((!failed)); then
         success "yt-dlp and yt-dlp-ejs are up to date."
     fi
+    return $failed
 }
 
+# update_macports: upgrade the ports that ports.macports.org has newer
+# versions of. Fails if that didn't work.
+update_macports() {
+    local -a lines names
+    local out line name installed latest
+    if ! out=$(macports_outdated); then
+        error "Couldn't check ports.macports.org for updates."
+        return 1
+    fi
+    [[ -n $out ]] && mapfile -t lines <<< "$out"
+    if ((${#lines[@]} == 0)); then
+        success "yt-dlp and yt-dlp-ejs are up to date."
+        return 0
+    fi
+    heading Upgrading ${#lines[@]}
+    for line in "${lines[@]}"; do
+        read -r name installed latest <<< "$line"
+        echo "$name $installed -> $latest"
+        names+=("$name")
+    done
+    if ! { sudo port -q selfupdate && sudo port -qN upgrade "${names[@]}"; }; then
+        error "Couldn't update ${names[*]}."
+        return 1
+    fi
+}
+
+# update_ytdlp: update yt-dlp, then go on to the menu, or after a failure,
+# wait for Enter so the error can be read.
 update_ytdlp() {
-    print_header "Checking for Updates"
-    case $MANAGER in
-        homebrew)
-            update_homebrew
-            ;;
-        macports)
-            local -a lines names
-            local line name installed latest
-            mapfile -t lines < <(macports_outdated)
-            if ((${#lines[@]} == 0)); then
-                success "yt-dlp and yt-dlp-ejs are up to date."
-            else
-                heading Upgrading ${#lines[@]}
-                for line in "${lines[@]}"; do
-                    read -r name installed latest <<< "$line"
-                    echo "$name $installed -> $latest"
-                    names+=("$name")
-                done
-                if sudo port -q selfupdate; then
-                    sudo port -qN upgrade "${names[@]}" || true
-                fi
-            fi
-            ;;
-    esac
-    echo ""
-    sleep 1
+    clear
+    print_header "Checking for updates"
+    if update_"$MANAGER"; then
+        sleep 1
+    else
+        echo ""
+        read -r -p "Press ENTER to continue."
+    fi
 }
 
 # Arguments: $1 = label, $2 = space-separated yt-dlp options

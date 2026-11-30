@@ -47,12 +47,17 @@ check_dependencies() {
     fi
 }
 
+# update_ytdlp: update yt-dlp_macos, then go on to the menu, or after a
+# failure, wait for Enter so the error can be read.
 update_ytdlp() {
     clear
     print_header "Checking for updates"
-    yt-dlp_macos -U
-    echo ""
-    sleep 1
+    if yt-dlp_macos -U; then
+        sleep 1
+    else
+        echo ""
+        read -r -p "Press ENTER to continue."
+    fi
 }
 
 # Arguments: $1 = label, $2 = space-separated yt-dlp options

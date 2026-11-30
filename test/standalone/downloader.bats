@@ -134,8 +134,21 @@ answer() {
     printf '#!/bin/bash\necho "yt-dlp_macos $*" >>"%s"\n' "$FAKE_STATE/calls" >"$STUBS/yt-dlp_macos"
     chmod +x "$STUBS/yt-dlp_macos"
     run -0 env PATH="$STUBS:/usr/bin:/bin" /bin/bash "$SAVED" <<<q
+    assert_output --partial 'Checking for updates'
     assert_output --partial 'YouTube Downloader Pro'
     assert_output --partial 'Goodbye!'
     run -0 calls
     assert_line 'yt-dlp_macos -U'
+}
+
+@test "the saved downloader waits for Enter when the update fails" {
+    run -0 setup_script --downloader
+    printf '#!/bin/bash
+echo "ERROR: Unable to write to /usr/local/bin/yt-dlp_macos" >&2; exit 1\n' >"$STUBS/yt-dlp_macos"
+    chmod +x "$STUBS/yt-dlp_macos"
+    run -0 env PATH="$STUBS:/usr/bin:/bin" /bin/bash "$SAVED" <<<$'\nq'
+    assert_output --partial 'ERROR: Unable to write to /usr/local/bin/yt-dlp_macos'
+    # It waited for Enter. Otherwise the menu would have read it.
+    refute_output --partial 'Invalid selection.'
+    assert_output --partial 'Goodbye!'
 }

@@ -98,6 +98,14 @@ case ${1-} in
             echo "Selecting '$4' for '$group' succeeded. '$4' is now active."
         fi
         ;;
+    -qN)
+        # port -qN upgrade NAME..., as YouTube Downloader Pro runs it.
+        [[ ${2-} == upgrade ]] || { echo "fake port: unsupported: $*" >&2; exit 2; }
+        need_root
+        for name in "${@:3}"; do
+            fail_if_asked "$name" upgrade
+        done
+        ;;
     -N)
         action=$2
         shift 2
