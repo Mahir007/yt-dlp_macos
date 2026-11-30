@@ -441,3 +441,18 @@ Do you want to download the YouTube Downloader Pro script\\? \\[y/N\\] Not saved
     run -0 answer '\n' 'opts[color]=never; ui_init; opts[manager]=homebrew; pm_init; downloader_offer'
     refute_output --partial 'yt-dlp config'
 }
+
+@test "the saved script's extension is hidden in Finder" {
+    use_manager homebrew
+    xattr_log
+    run -0 setup_script --downloader
+    run -0 cat "$HOME/xattr"
+    assert_output "-wx com.apple.FinderInfo 0000000000000000001000000000000000000000000000000000000000000000 $HOME/Downloads/YouTube Downloader Pro.command"
+}
+
+@test "hiding the extension keeps the other Finder flags" {
+    # A file with the Finder's hasCustomIcon flag (0x0400) set.
+    run -0 in_script 'xattr() { [[ $1 == -px ]] && print "00 00 00 00 00 00 00 00 04 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00" || print -r -- "$@" }; finder_hide_extension /f'
+    assert_output '-wx com.apple.FinderInfo 0000000000000000041000000000000000000000000000000000000000000000 /f'
+}

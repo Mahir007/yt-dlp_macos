@@ -1061,8 +1061,25 @@ downloader_save() {
         ui_fail "$(ui_path "$file")" "couldn't be written"
         return 1
     fi
+    finder_hide_extension "$file" 2>/dev/null ||
+        log_note "$(ui_path "$file"): couldn't hide its extension in Finder"
     log_note "$(ui_path "$file"): YouTube Downloader Pro saved"
     ui_ok "$(ui_path "$file")" saved
+}
+
+# finder_hide_extension FILE: tick Hide extension in FILE's Get Info window.
+# That's bit 0x10 of the Finder flags, at byte 8 of the 32 in the
+# com.apple.FinderInfo attribute, which Finder reads as big-endian. Asking
+# Finder to do it would need permission to control Finder.
+finder_hide_extension() {
+    local hex
+    local -i byte
+    hex=$(xattr -px com.apple.FinderInfo $1 2>/dev/null) || hex=''
+    hex=${(L)${(j::)${=hex}}}
+    [[ $hex == [[:xdigit:]](#c64) ]] || hex=${(l:64::0:)${:-}}
+    byte=$(( 16#${hex[19,20]} | 16#10 ))
+    hex=${hex[1,18]}${(l:2::0:)${(L)$(( [##16] byte ))}}${hex[21,-1]}
+    xattr -wx com.apple.FinderInfo $hex $1
 }
 
 # config_existing: print the first user config yt-dlp would read, if there

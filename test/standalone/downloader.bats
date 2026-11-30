@@ -213,3 +213,10 @@ echo "ERROR: Unable to write to /usr/local/bin/yt-dlp_macos" >&2; exit 1\n' >"$S
     assert_line --regexp "^  ✗ ~/\\.config/yt-dlp/config +not saved: the download isn't yt-dlp's config$"
     assert [ ! -e "$CONFIG_SAVED" ]
 }
+
+@test "the saved downloader's extension is hidden in Finder" {
+    xattr_log
+    run -0 setup_script --downloader
+    run -0 cat "$HOME/xattr"
+    assert_output "-wx com.apple.FinderInfo 0000000000000000001000000000000000000000000000000000000000000000 $SAVED"
+}

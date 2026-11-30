@@ -41,6 +41,17 @@ common_setup() {
     # macOS has a real osascript in /usr/bin. Without this, the downloader
     # question would be asked on macOS but not on Linux.
     stub osascript 'exit 1'
+    # macOS has xattr in /usr/bin too. Tests that check what's set on a
+    # saved file use xattr_log instead.
+    stub xattr 'exit 1'
+}
+
+# xattr_log: an xattr that has no attributes to print, and logs what it's
+# told to write to $HOME/xattr.
+xattr_log() {
+    # shellcheck disable=SC2016  # expanded by the stub
+    stub xattr '[[ $1 == -px ]] && exit 1
+echo "$*" >>"$HOME/xattr"'
 }
 
 # Fail the test if zsh's warn_create_global fired during the last run: a

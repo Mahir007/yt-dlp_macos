@@ -53,7 +53,7 @@ With MacPorts, the script asks for your password once, when it first needs it.
 
 YouTube Downloader Pro is a menu for downloading audio (MP3 or FLAC), video (MP4 or MKV) or a thumbnail with yt-dlp. At the end of an install, the script asks whether to download it. If you say yes, a save dialog opens in Downloads. Double-click the saved file to start it.
 
-The script fills it in for the package manager it used. Each time it starts, it updates yt-dlp. With MacPorts, it asks for your password only when there's an update.
+The script fills it in for the package manager it used. Each time it starts, it updates yt-dlp. With MacPorts, it asks for your password only when there's an update. Its extension is hidden in Finder.
 
 Saving it also saves [yt-dlp's config](src/yt-dlp.conf) as `~/.config/yt-dlp/config`, or in `$XDG_CONFIG_HOME`. yt-dlp then uses it for every download, not only YouTube Downloader Pro's. If yt-dlp already has a config, the script leaves it alone and saves none.
 
