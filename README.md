@@ -45,7 +45,7 @@ Anything you already have is left as it is. If you keep your zsh files in `$ZDOT
 | `-h`, `--help` | Show the options. |
 | `-V`, `--version` | Show the version. |
 
-Run again after an install, the script asks whether to repair (install anything that's missing), uninstall, or quit. With `--yes` it repairs.
+Run again after an install, the script asks whether to repair, uninstall, or quit. Repair reinstalls what the script installed and installs anything that's missing. With `--yes` it repairs.
 
 With MacPorts, the script asks for your password once, when it first needs it.
 
@@ -121,7 +121,7 @@ Install Apple's command line tools with `xcode-select --install`, then Homebrew 
 
 ### A package failed
 
-The summary at the end lists what failed. Installing and uninstalling write a log to `~/Library/Logs/yt-dlp-setup/` with the full output of every command; `--verbose` shows it as it happens. Run the script again to retry. It skips what's already installed.
+The summary at the end lists what failed. Installing and uninstalling write a log to `~/Library/Logs/yt-dlp-setup/` with the full output of every command; `--verbose` shows it as it happens. Run the script again and choose Repair to retry.
 
 ### "yt-dlp was set up with Homebrew; run with --uninstall first to switch to MacPorts"
 

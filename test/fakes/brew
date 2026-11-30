@@ -61,6 +61,16 @@ case ${1-} in
         echo 1.0 >"$state/$name"
         touch "$requested/$name"
         ;;
+    reinstall)
+        name=$(resolve "${!#}")
+        if [[ -e $FAKE_STATE/fail/$name ]]; then
+            echo "Error: $name: no bottle available!" >&2
+            exit 1
+        fi
+        installed "$name" || { echo "Error: $name is not installed" >&2; exit 1; }
+        echo "==> Reinstalling $name"
+        echo "==> Pouring $name--1.0.bottle.tar.gz"
+        ;;
     uninstall)
         # brew uninstall --formula NAME...: refuses all of them if anything
         # else installed needs one.

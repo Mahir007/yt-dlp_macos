@@ -146,10 +146,10 @@ created=$HOME/.zshrc"
     rm "$FAKE_STATE/fail/deno"
     : >"$FAKE_STATE/calls"
     run -0 setup_script
-    assert_line '  ✓ bash               already installed (1.0)'
+    assert_line '  ✓ bash               reinstalled'
     assert_line '  ✓ deno               installed'
     assert_line '  ✓ ~/.zshrc           already set up'
-    run -0 installs
+    run -0 grep '^brew install' "$FAKE_STATE/calls"
     assert_output 'brew install --formula deno'
     run -0 recorded
     assert_line package=bash

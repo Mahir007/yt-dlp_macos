@@ -249,6 +249,50 @@ none'
   3) Quit
 Choose 1-3 [1]: '
     assert_line '  ✓ deno               installed'
+    assert_line '  ✓ bash               reinstalled'
+}
+
+@test "repair reinstalls what the script installed, and leaves the rest" {
+    use_fake homebrew
+    fake_installed brew ffmpeg 7.1_4
+    fake_installed pip mutagen 1.47.0
+    run -0 setup_script
+    : >"$FAKE_STATE/calls"
+    run -0 setup_script --yes
+    assert_line '  ✓ bash               reinstalled'
+    assert_line '  ✓ ffmpeg             already installed (7.1_4)'
+    assert_line '  ✓ websockets         reinstalled'
+    assert_line '  ✓ mutagen            already installed (1.47.0)'
+    assert_line '  ✓ yt-dlp             reinstalled'
+    run -0 grep -E 'reinstall|--force' "$FAKE_STATE/calls"
+    assert_line 'brew reinstall --formula bash'
+    assert_line 'brew reinstall --formula yt-dlp'
+    refute_line --partial ffmpeg
+    refute_line --partial mutagen
+    # The same version, and not its dependencies.
+    assert_line 'python3 -m pip install --user --break-system-packages --force-reinstall --no-deps requests==1.0'
+}
+
+@test "repair with MacPorts reinstalls without the dependencies" {
+    use_fake macports
+    run -0 setup_script
+    : >"$FAKE_STATE/calls"
+    run -0 setup_script --yes
+    assert_line '  ✓ py-pip             reinstalled'
+    assert_line '  ✓ yt-dlp             reinstalled'
+    run -0 grep '^sudo -n port' "$FAKE_STATE/calls"
+    assert_line 'sudo -n port -N -n upgrade --force py-pip'
+    assert_line 'sudo -n port -N -n upgrade --force yt-dlp'
+    refute_line --partial 'install'
+}
+
+@test "a package that fails to reinstall is listed at the end" {
+    use_fake homebrew
+    run -0 setup_script
+    fake_fails bash
+    run -1 setup_script --yes
+    assert_line '  ✗ bash               failed'
+    assert_line "    bash couldn't be reinstalled"
 }
 
 @test "run again with yt-dlp gone, it says so" {
@@ -282,7 +326,7 @@ Choose 1-3 [1]: '
     run -0 setup_script
     run -0 setup_script --yes
     refute_output --partial 'What do you want to do?'
-    assert_line '  ✓ deno               already installed (1.0)'
+    assert_line '  ✓ deno               reinstalled'
     run -0 setup_script
     refute_output --partial 'What do you want to do?'
 }

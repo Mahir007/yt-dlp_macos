@@ -19,6 +19,8 @@ if [[ ${1-} != -m || ${2-} != pip ]]; then
     exit 2
 fi
 action=$3 name=${!#}
+# pip install NAME==VERSION
+name=${name%%==*}
 
 # required_by NAME: the installed packages that require NAME, as pip show
 # lists them.
@@ -54,7 +56,7 @@ case $action in
             exit 1
         fi
         added=$name
-        if [[ $name == requests ]]; then
+        if [[ $name == requests && " $* " != *" --no-deps "* ]]; then
             added="certifi urllib3 $name"
             printf '%s\n' certifi urllib3 >"$deps/$name"
         fi
