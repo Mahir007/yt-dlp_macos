@@ -1,8 +1,4 @@
 #!/bin/bash
-# A fake curl that serves files from $FAKE_WEB, where a URL's file is at its
-# path without https://. Requested URLs are logged to $FAKE_STATE/calls.
-# FILE.redirect, holding a URL, makes FILE's URL redirect there, which
-# `-w '%{redirect_url}'` prints, as for a 302 without -L.
 set -u
 out='' format='' url=''
 while (($#)); do

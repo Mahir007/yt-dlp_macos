@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-# Starting the script: shells, platform checks and colors.
 
 setup() {
     load test_helper/common

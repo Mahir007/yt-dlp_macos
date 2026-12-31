@@ -1,10 +1,4 @@
 #!/bin/bash
-# release-notes.sh TAG REPO SHA256FILE...: print the release notes for TAG, in
-# Markdown: the tag's summary, a download table, the commits since the
-# previous release grouped by their Conventional Commits type, and the
-# checksums. REPO is owner/name, and the SHA256FILEs are the release's .sha256
-# files, which name its archives.
-#
 # The tests run this with macOS's /bin/bash, 3.2, so it keeps to bash 3.2.
 set -euo pipefail
 
@@ -15,17 +9,15 @@ version=${tag#v}
 url=https://github.com/$repo
 nl=$'\n'
 
-# The files a release has, in the order of the download table: a glob for the
-# name, its system, and its link text, or '' for the file's name.
+# A glob for the file's name, its system, and its link text, or '' for the
+# name.
 file_globs=(setup-yt-dlp.tar.xz setup-yt-dlp-standalone.tar.xz)
 file_systems=(macOS macOS)
 file_links=("With Homebrew or MacPorts" "Without a package manager")
-# Longer names for systems' rows in the download table, by system.
 row_systems=()
 row_names=()
 
-# How to check a file on each system: the heading, the code block's language,
-# and the command, with @FILE@ for the file's name. The $ are PowerShell's.
+# The $ are PowerShell's.
 check_systems=(Windows macOS Linux Android)
 check_headings=("Windows, in PowerShell" macOS Linux Android)
 check_langs=(powershell sh sh sh)
@@ -37,9 +29,6 @@ check_commands=(
     "sha256sum -c '@FILE@.sha256'"
 )
 
-# A pre-release lists the commits since the previous tag of any kind. A
-# final release skips the pre-releases before it, so it lists everything
-# since the previous final release.
 exclude=()
 [[ $version == *-* ]] || exclude=(--exclude 'v*-*')
 previous=$(git describe --tags --abbrev=0 --match 'v*' "${exclude[@]+"${exclude[@]}"}" "$tag^" 2>/dev/null || true)
@@ -56,8 +45,7 @@ install_re='quick ?start|install|download'
 reverts_re='This reverts commit ([0-9a-f]{7,40})'
 revert_subject_re='^Revert "(.+)"$'
 
-# sentence TEXT: print TEXT with its first word capitalised, if that is a
-# plain word, which a file name isn't.
+# A file name isn't a plain word, so it stays as it is.
 sentence() {
     if [[ $1 =~ $plain_word_re ]]; then
         printf '%s%s' "$(printf '%s' "${1:0:1}" | tr '[:lower:]' '[:upper:]')" "${1:1}"
@@ -66,7 +54,6 @@ sentence() {
     fi
 }
 
-# footer BODY: print the text of BODY's BREAKING CHANGE footer on one line.
 # The footer runs to a blank line or the next footer, such as Co-Authored-By.
 footer() {
     local line text='' found=0
@@ -87,16 +74,12 @@ footer() {
     printf '%s' "${words[*]+"${words[*]}"}"
 }
 
-# tag_message: print the tag's message without its first line and its
-# signature, if it's an annotated tag. For a lightweight tag, for-each-ref
-# would give the tagged commit's message.
+# For a lightweight tag, for-each-ref would give the tagged commit's message.
 tag_message() {
     [[ $(git for-each-ref --format='%(objecttype)' "refs/tags/$tag") == tag ]] || return 0
     git for-each-ref --format='%(contents)' "refs/tags/$tag" | sed -e 1d -e '/^-----BEGIN /,$d' | sed '/./,$!d'
 }
 
-# install_heading README: print the first ## or ### heading about a quick
-# start, installing or downloading.
 install_heading() {
     local line text fenced=0
     while IFS= read -r line; do
@@ -113,7 +96,6 @@ install_heading() {
     done <<<"$1"
 }
 
-# in_list WORD ITEM...: succeed if WORD is one of the ITEMs.
 in_list() {
     local word=$1 item
     shift
@@ -130,7 +112,6 @@ anchor() {
     printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9_ -]//g' -e 's/ /-/g'
 }
 
-# The archives the .sha256 files name, in the order of file_globs.
 declare -a dl_names=() dl_links=() dl_systems=()
 sorted=''
 for path in "${sums[@]+"${sums[@]}"}"; do
@@ -163,8 +144,6 @@ while IFS=$'\t' read -r order name; do
     dl_systems+=("${file_systems[i]}")
 done < <(printf '%s' "$sorted" | LC_ALL=C sort -t $'\t' -k1,1 -k2,2)
 
-# Each commit in the range, oldest first, split into its Conventional Commits
-# parts. A subject that doesn't follow them has no type.
 declare -a shas=() subjects=() types=() scopes=() descriptions=() breaking=()
 declare -a reverts_sha=() reverts_subject=() skip=()
 while IFS= read -r -d $'\x1e' record; do
@@ -209,8 +188,7 @@ while IFS= read -r -d $'\x1e' record; do
 done < <(git log --no-merges --reverse --format='%H%x1f%s%x1f%b%x1e' "$range")
 count=${#shas[@]}
 
-# Leave out each commit that a later one reverts, and the revert. A revert of
-# a commit from an earlier release stays.
+# A revert of a commit from an earlier release stays.
 for ((i = 0; i < count; i++)); do
     [[ -n ${reverts_sha[i]}${reverts_subject[i]} ]] || continue
     for ((j = 0; j < i; j++)); do
@@ -227,8 +205,6 @@ for ((i = 0; i < count; i++)); do
     done
 done
 
-# entry INDEX [TEXT]: print a list item with a link to the commit. Without
-# TEXT, it's the commit's subject.
 entry() {
     local text=${2-}
     if [[ -z $text ]]; then
@@ -269,7 +245,6 @@ for ((i = 0; i < count; i++)); do
     esac
 done
 
-# part TEXT: print a part of the notes, after a blank line if one came before.
 started=0
 part() {
     ((!started)) || printf '\n'
@@ -277,7 +252,6 @@ part() {
     printf '%s\n' "$1"
 }
 
-# section TITLE LINE...: add a group of commits to the changes, if it has any.
 changes="## What's changed"
 section() {
     local title=$1

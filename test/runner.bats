@@ -1,6 +1,4 @@
 #!/usr/bin/env bats
-# Step output, running commands, the log, and administrator access.
-#
 # The code passed to in_script is zsh, expanded by zsh:
 # shellcheck disable=SC2016
 
@@ -14,14 +12,13 @@ teardown() {
     common_teardown
 }
 
-# A sudo that logs its arguments to $SUDO_LOG. `sudo -n` exits with
-# $SUDO_CACHED (0: still has access), anything else with $SUDO_STATUS.
+# `sudo -n` exits with $SUDO_CACHED (0: still has access), anything else with
+# $SUDO_STATUS.
 stub_sudo() {
     export SUDO_LOG=$BATS_TEST_TMPDIR/sudo.log SUDO_CACHED=${1:-0} SUDO_STATUS=${2:-0}
     stub sudo 'echo "$*" >>"$SUDO_LOG"; [[ $1 == -n ]] && exit "$SUDO_CACHED"; exit "$SUDO_STATUS"'
 }
 
-# ctrl_c_after SECONDS CODE: in_script_tty CODE, pressing Ctrl-C after SECONDS.
 ctrl_c_after() {
     { sleep "$1"; printf '\003'; } | in_script_tty "$2"
 }

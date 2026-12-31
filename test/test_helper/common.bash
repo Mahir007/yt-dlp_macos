@@ -1,14 +1,10 @@
-# Shared setup for the bats tests. Each test gets its own HOME and a
-# directory of stub commands placed first on PATH.
-#
 # shellcheck shell=bash
 
-# The zsh under test. /bin/zsh is what users run; CI on Linux installs
-# zsh 5.8 there to match macOS 11.
+# /bin/zsh is what users run; CI on Linux installs zsh 5.8 there to match
+# macOS 11.
 ZSH_BIN=${TEST_ZSH:-/bin/zsh}
 
-# The top of the repository, found from this file, so the tests in
-# test/standalone can use it too.
+# Found from this file, so the tests in test/standalone can use it too.
 TEST_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 
 common_setup() {
@@ -46,16 +42,14 @@ common_setup() {
     stub xattr 'exit 1'
 }
 
-# xattr_log: an xattr that has no attributes to print, and logs what it's
-# told to write to $HOME/xattr.
 xattr_log() {
     # shellcheck disable=SC2016  # expanded by the stub
     stub xattr '[[ $1 == -px ]] && exit 1
 echo "$*" >>"$HOME/xattr"'
 }
 
-# Fail the test if zsh's warn_create_global fired during the last run: a
-# function assigned to a variable it didn't declare, usually a missing local.
+# Fails if zsh's warn_create_global fired during the last run: a function
+# assigned to a variable it didn't declare, usually a missing local.
 common_teardown() {
     local out="${output-}${stderr-}"
     if [[ $out == *'created globally in function'* ]]; then
@@ -65,8 +59,7 @@ common_teardown() {
     fi
 }
 
-# unsupported_mac VERSION intel|arm64: make the Mac one Homebrew doesn't
-# support. On Intel, sysctl doesn't know hw.optional.arm64.
+# On Intel, sysctl doesn't know hw.optional.arm64.
 unsupported_mac() {
     stub sw_vers "echo $1"
     if [[ $2 == intel ]]; then
@@ -74,14 +67,12 @@ unsupported_mac() {
     fi
 }
 
-# stub NAME BODY: put a command NAME on PATH that runs BODY with bash.
 stub() {
     printf '#!/bin/bash\n%s\n' "$2" >"$STUBS/$1"
     chmod +x "$STUBS/$1"
 }
 
-# use_fake homebrew|macports: put the fake brew and its python3, or the fake
-# port and sudo, on PATH. They sit in PREFIX/bin like in a real install.
+# They sit in PREFIX/bin, like in a real install.
 use_fake() {
     export FAKE_STATE=$BATS_TEST_TMPDIR/fake
     mkdir -p "$FAKE_STATE"
@@ -95,8 +86,6 @@ use_fake() {
     export PATH=$prefix/bin:$PATH
 }
 
-# fake_installed brew|port|pip NAME [VERSION]: mark NAME as installed, on
-# request as a user would have.
 fake_installed() {
     mkdir -p "$FAKE_STATE/$1" "$FAKE_STATE/$1-requested"
     if [[ $1 == port ]]; then
@@ -107,50 +96,42 @@ fake_installed() {
     touch "$FAKE_STATE/$1-requested/$2"
 }
 
-# fake_needs brew|port|pip NAME DEPENDENCY...: make NAME depend on DEPENDENCYs.
 fake_needs() {
     mkdir -p "$FAKE_STATE/$1-deps"
     printf '%s\n' "${@:3}" >"$FAKE_STATE/$1-deps/$2"
 }
 
-# calls: print the commands the fakes ran.
 calls() {
     cat "$FAKE_STATE/calls"
 }
 
-# fake_fails NAME: make installing or uninstalling NAME fail.
 fake_fails() {
     mkdir -p "$FAKE_STATE/fail"
     touch "$FAKE_STATE/fail/$1"
 }
 
-# detached COMMAND...: run COMMAND without a terminal, so the script can't
-# stop to ask a question on the terminal running the tests.
+# So the script can't stop to ask a question on the terminal running the
+# tests.
 detached() {
     "$PYTHON" -c 'import subprocess, sys
 r = subprocess.run(sys.argv[1:], start_new_session=True).returncode
 sys.exit(128 - r if r < 0 else r)' "$@" </dev/null
 }
 
-# setup_script ARGS...: run the script under test. Use with run.
 setup_script() {
     detached "$ZSH_BIN" "$SCRIPT" "$@"
 }
 
-# in_script CODE: source the script and run CODE in the same zsh, to test
-# its functions directly. Use with run.
 in_script() {
     # shellcheck disable=SC2016  # expanded by zsh, not here
     detached "$ZSH_BIN" -fc 'source "$1" && eval "$2"' zsh "$SCRIPT" "$1"
 }
 
-# in_tty COMMAND...: run COMMAND with a pseudo-terminal for its output.
 # Anything on stdin is typed into the terminal, so `printf '\003'` is Ctrl-C.
 in_tty() {
     "$PYTHON" -c 'import os, pty, sys; sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))' "$@"
 }
 
-# in_script_tty CODE: in_script with a pseudo-terminal for the output.
 in_script_tty() {
     # shellcheck disable=SC2016  # expanded by zsh, not here
     in_tty "$ZSH_BIN" -fc 'source "$1" && eval "$2"' zsh "$SCRIPT" "$1"

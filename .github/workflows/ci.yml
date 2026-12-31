@@ -5,7 +5,6 @@ on:
     branches: ['**']
     paths-ignore: ['**.md', LICENSE]
   workflow_dispatch:
-  # release.yml runs this to test and build a tagged version.
   workflow_call:
     inputs:
       version:
@@ -13,7 +12,6 @@ on:
         type: string
         required: true
 
-# A newer push to the same branch cancels the run for the older one.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
@@ -81,8 +79,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The copies of the scripts get the release's version, with the commit
-      # for a pre-release, or 0.0.0-dev+<commit>.
       - name: Build the archives
         id: package
         env:
@@ -116,8 +112,6 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # The checks a user's Mac would make: macOS's tar extracts the archives,
-  # and the scripts in them start and say their version.
   check:
     name: check (${{ matrix.os }})
     needs: build

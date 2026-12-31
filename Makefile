@@ -1,4 +1,3 @@
-# `make test ZSH=/path/to/zsh` tests with another zsh.
 ZSH ?= /bin/zsh
 BATS := test/bats/bin/bats
 

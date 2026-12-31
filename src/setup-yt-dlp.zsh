@@ -37,8 +37,7 @@ zmodload -F zsh/files b:zf_mkdir b:zf_mv b:zf_rm b:zf_rmdir
 # sysctl is in /usr/sbin, which a PATH set by hand can leave out.
 path+=(/usr/sbin)
 
-# The release workflow writes the tag's version here, in the copy it
-# packages.
+# CI writes the release's version here, in the copy it packages.
 typeset -gr SETUP_VERSION=0.0.0-dev
 
 # Name to show in messages. $0 isn't a regular file when the script comes
@@ -227,12 +226,10 @@ log_note() {
     print -r -- "==> [$stamp] $1" >>$log_file
 }
 
-# run_step SUBJECT DOING DONE -- COMMAND...
-#
-# Run COMMAND as one step of a section, as in `run_step ffmpeg installing
-# installed -- brew install ffmpeg`. Shows a spinner on a terminal, or the
-# command's output with --verbose, and the end of the output if it fails.
-# All output goes to the log. Returns COMMAND's status.
+# run_step SUBJECT DOING DONE -- COMMAND...: run COMMAND as one step, as in
+# `run_step ffmpeg installing installed -- brew install ffmpeg`. Shows a
+# spinner, or COMMAND's output with --verbose or if it fails. Returns
+# COMMAND's status.
 run_step() {
     local subject=$1 doing=$2 done=$3
     [[ ${4-} == -- ]] || die "run_step: missing -- before the command"
@@ -308,9 +305,8 @@ ui_tail() {
 
 typeset -gi sudo_keepalive_pid=0 sudo_asked=0
 
-# sudo_begin REASON: get administrator access before the steps that need
-# it, so they can use `sudo -n` behind the spinner. Keeps it fresh until
-# the script exits.
+# sudo_begin REASON: get administrator access up front, so later steps can use
+# `sudo -n` behind the spinner, and keep it until the script exits.
 sudo_begin() {
     (( sudo_keepalive_pid || opts[dry_run] )) && return 0
     if ! sudo -n -v 2>/dev/null; then
@@ -356,10 +352,9 @@ ui_read() {
     fi
 }
 
-# ui_choose [-d N] [-g N] QUESTION CHOICE...: ask which choice to use, and
-# set REPLY to its number. The default, used with --yes or on Enter, is
-# choice N of -d, or the first. Choice N of -g is greyed out, but can still
-# be chosen.
+# ui_choose [-d N] [-g N] QUESTION CHOICE...: ask which choice to use, and set
+# REPLY to its number. -d N is the default, used with --yes or on Enter. -g N
+# is greyed out, but can still be chosen.
 ui_choose() {
     local -i default=1 grey=0
     while [[ ${1-} == -[dg] ]]; do
@@ -396,8 +391,8 @@ ui_choose() {
     typeset -g REPLY=$answer
 }
 
-# ui_confirm QUESTION: ask a yes or no question, No being the default.
-# Succeeds on yes, which --yes answers without asking.
+# ui_confirm QUESTION: ask a yes or no question, No by default. --yes answers
+# yes.
 ui_confirm() {
     local answer
     (( opts[yes] )) && return 0
@@ -424,11 +419,11 @@ typeset -grA PM_COMMAND=(homebrew brew macports port)
 # pm_init.
 typeset -g pm_prefix='' pm_version=''
 
-# homebrew_unsupported: succeed if Homebrew doesn't support this Mac, and
-# set REPLY to what it is, such as "macOS 14.7 on Apple silicon". Homebrew
-# supports Apple silicon with macOS 15 or later, its Tier 1 at
-# https://docs.brew.sh/Support-Tiers in November 2026. On other Macs it
-# still runs, but builds few or no bottles for them.
+# homebrew_unsupported: succeed if Homebrew doesn't support this Mac, and set
+# REPLY to what it is, such as "macOS 14.7 on Apple silicon". Homebrew
+# supports Apple silicon with macOS 15 or later
+# (https://docs.brew.sh/Support-Tiers, November 2026). On other Macs it still
+# runs, but has few or no prebuilt packages.
 homebrew_unsupported() {
     mac_detect
     if [[ $mac_chip == 'Apple silicon' && $mac_version == <->* ]] && (( ${mac_version%%.*} >= 15 )); then
@@ -517,34 +512,19 @@ pm_init() {
     esac
 }
 
-# pkg_version NAME: print the installed version of package NAME, or fail if
-# it isn't installed.
+# Each pkg_ function runs the chosen manager's own, such as homebrew_install
+# or macports_install.
 pkg_version() { ${opts[manager]}_version "$@" }
-
-# pkg_install NAME [ARGS...]: install package NAME as a step. ARGS go to
-# the manager, such as MacPorts variants.
 pkg_install() { ${opts[manager]}_install "$@" }
-
-# pkg_reinstall NAME: reinstall package NAME as a step, without its
-# dependencies.
 pkg_reinstall() { ${opts[manager]}_reinstall "$@" }
-
-# pkg_uninstall NAME: uninstall package NAME as a step.
 pkg_uninstall() { ${opts[manager]}_uninstall "$@" }
-
-# pkg_uninstall_dependencies NAME...: uninstall packages that came along as
-# dependencies, as one step.
 pkg_uninstall_dependencies() { ${opts[manager]}_uninstall_dependencies "$@" }
-
-# pkg_list: print every installed package, one per line.
 pkg_list() { ${opts[manager]}_list }
 
-# pkg_installed_name NAME: print the name package NAME is installed under,
-# such as python@3.15 for Homebrew's python3.
+# The name a package is installed under, such as python@3.15 for python3.
 pkg_installed_name() { ${opts[manager]}_installed_name "$@" }
 
-# pkg_unneeded: print the packages installed as dependencies that nothing
-# installed needs any more, one per line.
+# The dependencies that nothing installed needs any more.
 pkg_unneeded() { ${opts[manager]}_unneeded }
 
 homebrew_version() {
@@ -671,8 +651,8 @@ macports_python() {
 # (python3 none). Uninstalling puts these back.
 typeset -gA port_select_before=()
 
-# macports_select GROUP TARGET [DONE]: point the `port select` group GROUP,
-# such as python3, at TARGET, as a step. DONE is what the step says after.
+# macports_select GROUP TARGET [DONE]: point a `port select` group, such as
+# python3, at TARGET. DONE is what the step says after.
 macports_select() {
     local group=$1 target=$2 done=${3:-now $2} current
     # "The currently selected version for 'python3' is 'python314'."
@@ -687,8 +667,8 @@ macports_select() {
     run_step "$group" selecting "$done" -- sudo -n port select --set "$group" "$target"
 }
 
-# macports_select_python: make python and python3, and pip and pip3 when
-# py-pip is installed, run MacPorts' newest Python, as steps.
+# macports_select_python: make python and python3, and pip and pip3 if py-pip
+# is installed, run MacPorts' newest Python.
 macports_select_python() {
     local py group
     local -i rc=0
@@ -727,8 +707,7 @@ pip_install() {
         $pm_prefix/bin/python3 -m pip install --user --break-system-packages $1
 }
 
-# pip_reinstall NAME VERSION: reinstall VERSION of NAME, without its
-# dependencies.
+# pip_reinstall NAME VERSION: reinstall NAME without its dependencies.
 pip_reinstall() {
     run_step "$1" reinstalling reinstalled -- \
         $pm_prefix/bin/python3 -m pip install --user --break-system-packages --force-reinstall --no-deps "$1==$2"
@@ -739,8 +718,7 @@ pip_uninstall() {
         $pm_prefix/bin/python3 -m pip uninstall --yes --break-system-packages $1
 }
 
-# pip_required_by NAME: print the installed packages that need NAME, one per
-# line.
+# pip_required_by NAME: print the installed packages that need NAME.
 pip_required_by() {
     local line
     for line in ${(f)"$($pm_prefix/bin/python3 -m pip show $1 2>/dev/null)"}; do
@@ -779,14 +757,14 @@ typeset -gi rc_had_block=0 rc_created=0
 # A temporary file that file_write hasn't moved into place yet.
 typeset -g file_tmp=''
 
-# rc_file: print the zsh startup file to change. Respects ZDOTDIR, for users
-# who keep their zsh files elsewhere.
+# rc_file: print the zsh startup file to change. ZDOTDIR is where some users
+# keep theirs.
 rc_file() {
     print -r -- ${ZDOTDIR:-$HOME}/.zshrc
 }
 
-# file_read FILE: set REPLY to FILE's exact contents, or to nothing if FILE
-# doesn't exist.
+# file_read FILE: set REPLY to FILE's contents, or to nothing if it doesn't
+# exist.
 file_read() {
     typeset -g REPLY=''
     [[ -e $1 ]] || return 0
@@ -796,10 +774,9 @@ file_read() {
     return 0
 }
 
-# file_write FILE TEXT: replace FILE's contents with TEXT. If FILE is a
-# symlink, the file it points to is written and the link stays. Permissions
-# are kept. The text goes to a temporary file next to it first, so an
-# interruption can't leave FILE half written.
+# file_write FILE TEXT: replace FILE's contents with TEXT. The text goes to a
+# temporary file first, so an interruption can't leave FILE half written.
+# Keeps FILE's permissions, and its link if it's a symlink.
 file_write() {
     local target=${1:A}
     file_tmp=$target.setup-yt-dlp-$$
@@ -810,11 +787,9 @@ file_write() {
     file_tmp=''
 }
 
-# rc_rewrite TEXT [LINE...]: set REPLY to TEXT, a zsh startup file, with a
-# block holding LINEs: the existing block is replaced where it is, or a new
-# one appended after a blank line. With no LINEs, removes the block, and the
-# blank line before it. Sets rc_had_block. Fails if a block has no end
-# marker.
+# rc_rewrite TEXT [LINE...]: set REPLY to TEXT with LINEs in the script's
+# block, which is replaced if it's there and added at the end if not. With no
+# LINEs, removes the block. Fails if a block has no end marker.
 rc_rewrite() {
     local text=$1
     shift
@@ -854,13 +829,12 @@ rc_rewrite() {
     typeset -g REPLY=$text
 }
 
-# rc_change [LINE...]: rc_edit the zsh startup file.
 rc_change() {
     rc_edit "$(rc_file)" "$@"
 }
 
-# rc_edit FILE [LINE...]: rewrite FILE, a zsh startup file, with
-# rc_rewrite, as a step, and show the LINEs added.
+# rc_edit FILE [LINE...]: rewrite FILE with rc_rewrite, as a step, and show
+# the LINEs added.
 rc_edit() {
     local file=$1 old new done
     shift
@@ -969,9 +943,8 @@ state_has_installed() {
     (( $#left ))
 }
 
-# state_add KEY VALUE: record VALUE for KEY, unless it's there already, and
-# save the state file. Does nothing with --dry-run, as do the other changes
-# below.
+# state_add KEY VALUE: record VALUE for KEY, unless it's there already. Does
+# nothing with --dry-run, like the other changes below.
 state_add() {
     (( opts[dry_run] )) && return 0
     state_has $1 $2 && return 0
@@ -979,7 +952,7 @@ state_add() {
     state_save
 }
 
-# state_remove KEY VALUE: forget VALUE for KEY, and save the state file.
+# state_remove KEY VALUE: forget VALUE for KEY.
 state_remove() {
     (( opts[dry_run] )) && return 0
     local -i i=${state[(Ie)$1=$2]}
@@ -1016,9 +989,8 @@ state_delete() {
 # What went wrong during the run, for the summary at the end.
 typeset -ga problems=()
 
-# finish START RETRY DONE...: end the run that began at START. If there were
-# problems, lists them, says how to try again with RETRY, and fails.
-# Otherwise prints the DONE lines, the first after "Done in 2m 5s.".
+# finish START RETRY DONE...: print the DONE lines, or if there were problems,
+# list them, say how to try again with RETRY, and fail.
 finish() {
     local took=$(ui_duration $(( EPOCHREALTIME - $1 ))) retry=$2 line
     shift 2
@@ -1062,10 +1034,9 @@ typeset -gra MACPORTS_PY_PACKAGES=(py-websockets py-requests py-mutagen py-pycry
 typeset -ga pkg_seen=()
 typeset -gi pkg_seen_taken=0
 
-# install_package NAME [ARGS...]: install package NAME, passing ARGS to the
-# manager, unless it's installed already. Records it, and the dependencies
-# it brings along, when this run installs it. With opts[repair], reinstalls
-# it if the script installed it.
+# install_package NAME [ARGS...]: install NAME, unless it's there already, and
+# record it and the dependencies it brings along. With opts[repair],
+# reinstalls it if the script installed it.
 install_package() {
     local version name
     local -i rc=0
@@ -1100,8 +1071,8 @@ install_package() {
     return rc
 }
 
-# pip_user_packages: print the packages in the user's site-packages of
-# Homebrew's Python, one per line.
+# pip_user_packages: print the packages pip --user installed for Homebrew's
+# Python.
 pip_user_packages() {
     local line
     for line in ${(f)"$($pm_prefix/bin/python3 -m pip list --user --format=freeze 2>/dev/null)"}; do
@@ -1111,10 +1082,9 @@ pip_user_packages() {
     return 0
 }
 
-# install_pip_packages: install PIP_PACKAGES into Homebrew's Python, and
-# record everything pip added, dependencies too, so uninstalling can remove
-# them. With opts[repair], reinstalls those the script installed, at the
-# version they are.
+# install_pip_packages: install PIP_PACKAGES, and record everything pip added,
+# so uninstalling can remove it. With opts[repair], reinstalls those the
+# script installed.
 install_pip_packages() {
     local name version
     if (( ! opts[dry_run] )) && ! pkg_version python3 >/dev/null; then
@@ -1198,8 +1168,7 @@ install_run() {
                 install_package $name
             done
             ui_section yt-dlp
-            # Without the ffmpeg variant, as the bash version did, since
-            # ffmpeg is installed above.
+            # Without the ffmpeg variant, since ffmpeg is installed above.
             install_package yt-dlp -ffmpeg
             ;;
     esac
@@ -1222,8 +1191,7 @@ install_run() {
 typeset -gr DOWNLOADER_REPO=Mahir007/yt-dlp_macos
 typeset -gr DOWNLOADER_PATH=src/youtube-downloader-pro.command
 typeset -gr DOWNLOADER_NAME='YouTube Downloader Pro.command'
-# yt-dlp's config, saved with YouTube Downloader Pro, where yt-dlp looks
-# for it.
+# yt-dlp's config, saved with YouTube Downloader Pro.
 typeset -gr CONFIG_PATH=src/yt-dlp.conf
 typeset -gr CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config}
 typeset -gr CONFIG_FILE=$CONFIG_HOME/yt-dlp/config
@@ -1231,10 +1199,9 @@ typeset -gr CONFIG_FILE=$CONFIG_HOME/yt-dlp/config
 # The download, until downloader_save or config_save has read it.
 typeset -g downloader_tmp=''
 
-# repo_url PATH: print where to download PATH in the repository from: the
-# release's tag, which for a pre-release is its version without the
-# +<commit>, the commit a CI build was made from, or main for the script in
-# the repository.
+# repo_url PATH: print the URL of PATH in the repository, at the tag or commit
+# this copy of the script is from. A pre-release's tag is its version without
+# the +<commit>.
 repo_url() {
     local ref=v${SETUP_VERSION%%+*}
     if [[ $SETUP_VERSION == *-dev ]]; then
@@ -1245,14 +1212,12 @@ repo_url() {
     print -r -- "https://raw.githubusercontent.com/$DOWNLOADER_REPO/$ref/$1"
 }
 
-# downloader_url: print where to download the template from.
 downloader_url() {
     repo_url $DOWNLOADER_PATH
 }
 
-# downloader_offer: ask whether to save YouTube Downloader Pro, and where.
-# Only asks when there's someone to answer and a Mac screen to show Finder's
-# dialog on.
+# downloader_offer: ask whether to save YouTube Downloader Pro, and where, if
+# there's someone to answer.
 downloader_offer() {
     (( opts[dry_run] || opts[yes] )) && return 0
     { ui_can_ask && (( $+commands[osascript] )) } || return 0
@@ -1272,8 +1237,8 @@ downloader_offer() {
     print -r -- "Open $(ui_path "$file") from Finder to start it."
 }
 
-# downloader_choose: show Finder's save dialog, starting in ~/Downloads, and
-# print the file chosen. Fails if it's cancelled.
+# downloader_choose: show Finder's save dialog and print the file chosen.
+# Fails if it's cancelled.
 downloader_choose() {
     local dir=$HOME/Downloads file
     [[ -d $dir ]] || dir=$HOME
@@ -1294,7 +1259,7 @@ EOF
 }
 
 # downloader_save FILE: download the template, fill it in for the chosen
-# manager, and save it as FILE, as steps.
+# manager, and save it as FILE.
 downloader_save() {
     local file=$1 bash=$pm_prefix/bin/bash text
     local -i got=0
@@ -1357,9 +1322,9 @@ finder_hide_extension() {
     xattr -wx com.apple.FinderInfo $hex $1
 }
 
-# config_existing: print the first user config yt-dlp would read, if there
-# is one. yt-dlp reads only that one, so a config saved in CONFIG_FILE
-# could hide one further down the list.
+# config_existing: print the user config yt-dlp would read, if there is one.
+# It reads only the first it finds, so a new one in CONFIG_FILE could hide
+# another.
 config_existing() {
     local file
     for file in $CONFIG_HOME/yt-dlp.conf $CONFIG_HOME/yt-dlp/config{,.txt} \
@@ -1372,8 +1337,8 @@ config_existing() {
     return 1
 }
 
-# config_save: download yt-dlp's config and save it as CONFIG_FILE, in a
-# section of its own, unless yt-dlp has a user config already.
+# config_save: save yt-dlp's config as CONFIG_FILE, unless yt-dlp has one
+# already.
 config_save() {
     local text old
     local -i got=0
@@ -1410,8 +1375,8 @@ config_save() {
     ui_ok "$(ui_path "$CONFIG_FILE")" saved
 }
 
-# downloader_target: print where --downloader saves: the path given with
-# it, or ~/Downloads. A folder gets the file's usual name in it.
+# downloader_target: print where --downloader saves: the path given with it,
+# or ~/Downloads.
 downloader_target() {
     local file=${opts[output]:-$HOME/Downloads}
     # A ~ after --downloader= isn't expanded by the shell.
@@ -1456,8 +1421,8 @@ uninstall_plan() {
     return 0
 }
 
-# uninstall_created FILE: delete FILE, which the script created, if all that
-# was in it was the script's lines.
+# uninstall_created FILE: delete FILE if the script created it and only the
+# script's lines were in it.
 uninstall_created() {
     state_has created "$1" || return 0
     file_read "$1"
@@ -1527,7 +1492,7 @@ uninstall_pip_packages() {
 }
 
 # uninstall_packages: uninstall the recorded packages, newest first, then
-# the dependencies they brought along that nothing needs any more.
+# their dependencies.
 uninstall_packages() {
     local -a packages=( ${(Oa)${(f)"$(state_values package)"}} ) deps
     local name
@@ -1547,9 +1512,9 @@ uninstall_packages() {
     uninstall_dependencies
 }
 
-# uninstall_dependencies: uninstall the recorded dependencies that the
-# manager says nothing needs any more. MacPorts only lists what's unneeded
-# right now, so this goes round until nothing more is.
+# uninstall_dependencies: uninstall the recorded dependencies that nothing
+# needs any more. MacPorts only lists what's unneeded right now, so this
+# repeats until there's nothing left.
 uninstall_dependencies() {
     local -a deps=( ${(f)"$(state_values dependency)"} ) unneeded installed kept
     local name
@@ -1611,8 +1576,8 @@ uninstall_run() {
 # Status
 # ----------------------------------------------------------------------------
 
-# status_package pkg|pip NAME: show whether package NAME is installed, and
-# fail if it isn't. pkg is a package from the manager; pip, from pip.
+# status_package pkg|pip NAME: show whether NAME is installed, and fail if it
+# isn't.
 status_package() {
     local kind=$1 name=$2 version note=''
     if ! version=$(${kind}_version $name); then
@@ -1777,11 +1742,9 @@ cli_explain() {
     cli_fail "unknown option '$word'"
 }
 
-# cli_downloader_path ARGS...: take the path out of --downloader PATH,
-# --downloader=PATH or -d PATH into opts[output], and set reply to the other
-# ARGS. zparseopts can't do this itself: it only takes an optional value
-# from the same word. The word after --downloader is its path unless it
-# starts with -, as the script has no other arguments.
+# cli_downloader_path ARGS...: put --downloader's path in opts[output], and
+# the other ARGS in reply. zparseopts can't do this: it only takes an optional
+# value from the same word. The next word is the path unless it starts with -.
 cli_downloader_path() {
     typeset -ga reply=()
     local word
@@ -1885,8 +1848,8 @@ preflight() {
 # Commands
 # ----------------------------------------------------------------------------
 
-# use_manager: pick the package manager, the one the state names if there's
-# a state file, and say which it is.
+# use_manager: pick the package manager, or the one used last time, and say
+# which it is.
 use_manager() {
     local earlier=$(state_values manager)
     if [[ -n $earlier ]]; then
@@ -1947,8 +1910,7 @@ cmd_status() {
     status_run
 }
 
-# cmd_downloader: save YouTube Downloader Pro only, for the manager in use,
-# without installing anything.
+# cmd_downloader: only save YouTube Downloader Pro, for the manager in use.
 cmd_downloader() {
     state_load
     use_manager

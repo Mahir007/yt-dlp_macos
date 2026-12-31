@@ -1,6 +1,4 @@
 #!/usr/bin/env bats
-# Saving YouTube Downloader Pro from src/youtube-downloader-pro-standalone.command.
-#
 # The code passed to in_script is zsh, expanded by zsh:
 # shellcheck disable=SC2016
 
@@ -21,7 +19,6 @@ teardown() {
     common_teardown
 }
 
-# answer INPUT CODE: in_script_tty CODE, typing INPUT into the terminal.
 answer() {
     # shellcheck disable=SC2059  # INPUT holds escapes such as \n
     printf "$1" | in_script_tty "$2" | tr -d '\r'

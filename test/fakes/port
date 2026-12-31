@@ -1,12 +1,6 @@
 #!/bin/bash
-# A fake MacPorts. Installed ports are files in $FAKE_STATE/port holding
-# what `port installed` shows after the name, such as "@1.0_0 (active)".
-# $FAKE_STATE/port-deps/NAME lists what NAME depends on, and
-# $FAKE_STATE/port-requested/NAME marks a port installed on request.
 # Installing py-pip also installs py314-pip and python314, as the real one
-# does. `port select` choices are files in $FAKE_STATE/select. Every call is
-# logged to $FAKE_STATE/calls. Creating $FAKE_STATE/fail/NAME makes
-# installing or uninstalling NAME fail. Changes need the fake sudo.
+# does.
 set -u
 state=$FAKE_STATE/port deps=$FAKE_STATE/port-deps requested=$FAKE_STATE/port-requested
 echo "port $*" >>"$FAKE_STATE/calls"
@@ -23,7 +17,6 @@ installed() {
     [[ -f $state/$1 ]]
 }
 
-# dependents NAME: the installed ports that depend on NAME.
 dependents() {
     local file
     for file in "$state"/*; do
@@ -46,7 +39,6 @@ fail_if_asked() {
     fi
 }
 
-# add NAME: install NAME and, first, what it depends on.
 add() {
     local dep
     for dep in $(deps_of "$1"); do

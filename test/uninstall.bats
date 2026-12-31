@@ -1,6 +1,4 @@
 #!/usr/bin/env bats
-# Uninstalling, and what a second run offers.
-#
 # The code passed to in_script is zsh, expanded by zsh:
 # shellcheck disable=SC2016
 
@@ -14,7 +12,6 @@ teardown() {
     common_teardown
 }
 
-# answer INPUT ARGS...: run the script with ARGS on a terminal, typing INPUT.
 # TERM=dumb leaves out the colors and the spinner.
 answer() {
     set -o pipefail
@@ -22,12 +19,10 @@ answer() {
     printf "$1" | in_tty env TERM=dumb "$ZSH_BIN" "$SCRIPT" "${@:2}" | tr -d '\r'
 }
 
-# installed brew|port|pip: print what the fake manager has installed.
 installed() {
     ls "$FAKE_STATE/$1"
 }
 
-# uninstalls: print the uninstall commands the fakes ran.
 uninstalls() {
     grep -E '^(brew uninstall|sudo -n port -N uninstall|python3 -m pip uninstall)' "$FAKE_STATE/calls"
 }

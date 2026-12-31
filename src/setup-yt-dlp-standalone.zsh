@@ -1,9 +1,7 @@
 #!/bin/zsh -f
 #
-# setup-yt-dlp-standalone: install yt-dlp_macos, ffmpeg and ffprobe, and
-# with --optional aria2c, into /usr/local/bin and the yt-dlp-apple-webkit-jsi
-# plugin into yt-dlp's plugins folder, without a package manager, update
-# them with --update, and save YouTube Downloader Pro.
+# setup-yt-dlp-standalone: install yt-dlp_macos, ffmpeg, ffprobe and a yt-dlp
+# plugin on macOS without a package manager.
 #
 # Needs zsh 5.7.1 or later. macOS 10.15 Catalina ships 5.7.1 as /bin/zsh.
 #
@@ -39,8 +37,7 @@ zmodload -F zsh/files b:zf_mkdir b:zf_rm
 # sysctl is in /usr/sbin, which a PATH set by hand can leave out.
 path+=(/usr/sbin)
 
-# The release workflow writes the tag's version here, in the copy it
-# packages.
+# CI writes the release's version here, in the copy it packages.
 typeset -gr SETUP_VERSION=0.0.0-dev
 
 # Name to show in messages. $0 isn't a regular file when the script comes
@@ -72,9 +69,9 @@ typeset -gr RIEDL_URL=https://ffmpeg.martin-riedl.de
 typeset -gr EVERMEET_URL=https://evermeet.cx/ffmpeg
 
 # aria2c comes from aria2's releases on GitHub. The last one with a macOS
-# build is 1.35.0, which is for Intel, so on Apple silicon it runs with
-# Rosetta. The script takes the newest release that has one, in case a
-# later release does again.
+# build is 1.35.0, which is for Intel, so on Apple silicon it needs Rosetta.
+# The script takes the newest release that has one, in case there's a later
+# one.
 typeset -gr ARIA2_API=https://api.github.com/repos/aria2/aria2
 # The SHA-256 of macOS builds that GitHub has no digest for. aria2 doesn't
 # publish one.
@@ -222,9 +219,8 @@ spinner_stop() {
 # Running commands
 # ----------------------------------------------------------------------------
 
-# The log of this run, created by the first step. It goes in the temporary
-# folder and is deleted at the end, unless log_keep keeps it: the script
-# leaves nothing behind but what it installs.
+# The log of this run, created by the first step. It's in the temporary folder
+# and deleted at the end, unless log_keep keeps it.
 typeset -g log_file=''
 typeset -gi log_kept=0
 
@@ -255,12 +251,10 @@ log_note() {
     print -r -- "==> [$stamp] $1" >>$log_file
 }
 
-# run_step SUBJECT DOING DONE -- COMMAND...
-#
-# Run COMMAND as one step of a section, as in `run_step ffmpeg installing
-# installed -- install_tool ffmpeg`. Shows a spinner on a terminal, or the
-# command's output with --verbose, and the end of the output if it fails.
-# All output goes to the log. Returns COMMAND's status.
+# run_step SUBJECT DOING DONE -- COMMAND...: run COMMAND as one step, as in
+# `run_step ffmpeg installing installed -- install_tool ffmpeg`. Shows a
+# spinner, or COMMAND's output with --verbose or if it fails. Returns
+# COMMAND's status.
 run_step() {
     local subject=$1 doing=$2 done=$3
     [[ ${4-} == -- ]] || die "run_step: missing -- before the command"
@@ -331,9 +325,8 @@ ui_tail() {
 
 typeset -gi sudo_keepalive_pid=0 sudo_asked=0
 
-# sudo_begin REASON: get administrator access before the steps that need
-# it, so they can use `sudo -n` behind the spinner. Keeps it fresh until
-# the script exits.
+# sudo_begin REASON: get administrator access up front, so later steps can use
+# `sudo -n` behind the spinner, and keep it until the script exits.
 sudo_begin() {
     (( sudo_keepalive_pid )) && return 0
     if ! sudo -n -v 2>/dev/null; then
@@ -359,8 +352,7 @@ sudo_end() {
     return 0
 }
 
-# needs_sudo: succeed if writing to BIN_DIR, or creating it, needs
-# administrator access.
+# needs_sudo: succeed if installing into BIN_DIR needs administrator access.
 needs_sudo() {
     local dir=$BIN_DIR
     while [[ ! -d $dir ]]; do
@@ -389,8 +381,8 @@ ui_read() {
     fi
 }
 
-# ui_confirm QUESTION: ask a yes or no question, No being the default.
-# Succeeds on yes, which --yes answers without asking.
+# ui_confirm QUESTION: ask a yes or no question, No by default. --yes answers
+# yes.
 ui_confirm() {
     local answer
     (( opts[yes] )) && return 0
@@ -414,8 +406,8 @@ ui_confirm() {
 # A temporary file that file_write hasn't moved into place yet.
 typeset -g file_tmp=''
 
-# file_read FILE: set REPLY to FILE's exact contents, or to nothing if FILE
-# doesn't exist.
+# file_read FILE: set REPLY to FILE's contents, or to nothing if it doesn't
+# exist.
 file_read() {
     typeset -g REPLY=''
     [[ -e $1 ]] || return 0
@@ -425,10 +417,9 @@ file_read() {
     return 0
 }
 
-# file_write FILE TEXT: replace FILE's contents with TEXT. If FILE is a
-# symlink, the file it points to is written and the link stays. Permissions
-# are kept. The text goes to a temporary file next to it first, so an
-# interruption can't leave FILE half written.
+# file_write FILE TEXT: replace FILE's contents with TEXT. The text goes to a
+# temporary file first, so an interruption can't leave FILE half written.
+# Keeps FILE's permissions, and its link if it's a symlink.
 file_write() {
     local target=${1:A}
     file_tmp=$target.setup-yt-dlp-$$
@@ -443,9 +434,9 @@ file_write() {
 # Versions
 # ----------------------------------------------------------------------------
 
-# binary_version FILE TOOL: set REPLY to the version of FILE, a copy of
-# TOOL. Fails with 1 if it doesn't run or say its version, or with 2 if it's
-# an ffmpeg or ffprobe from somewhere else, such as a build of your own.
+# binary_version FILE TOOL: set REPLY to the version of FILE, a copy of TOOL.
+# Fails with 1 if it doesn't say, or with 2 if it's an ffmpeg or ffprobe from
+# somewhere else.
 binary_version() {
     local file=$1 tool=$2 line
     local -a match mbegin mend
@@ -472,8 +463,7 @@ binary_version() {
 }
 
 # plugin_version DIR: set REPLY to the version of the plugin in DIR, which
-# its code states. The releases have nothing else that says. Fails if it
-# doesn't say.
+# only its code says.
 plugin_version() {
     local -a match mbegin mend
     local MATCH MBEGIN MEND
@@ -487,12 +477,9 @@ plugin_version() {
     fi
 }
 
-# installed_version TOOL: set REPLY to the version of TOOL in BIN_DIR, or of
-# the plugin in PLUGIN_DIR. Fails with 1 if it isn't there, or with 2 if it
-# isn't one this script installs, such as Homebrew's ffmpeg linked into
-# /usr/local/bin on an Intel Mac, or a link to a plugin's checkout. A
-# yt-dlp_macos that doesn't run, or a plugin that doesn't say its version,
-# counts as not there, so it's installed again.
+# installed_version TOOL: set REPLY to TOOL's installed version. Fails with 1
+# if it's missing or broken, so it's installed again, or with 2 if this script
+# didn't install it, such as Homebrew's ffmpeg on an Intel Mac.
 installed_version() {
     local file=$BIN_DIR/$1
     typeset -g REPLY=''
@@ -524,8 +511,8 @@ tool_source() {
 }
 
 # needs_rosetta TOOL: succeed if TOOL's build is for Intel and this is an
-# Apple silicon Mac without Rosetta to run it. For aria2c, that's known
-# only once lookup has found the latest version.
+# Apple silicon Mac without Rosetta. For aria2c, that's known only after
+# lookup.
 needs_rosetta() {
     [[ $mac_arch == arm64 ]] || return 1
     if [[ $1 == aria2c ]]; then
@@ -536,16 +523,14 @@ needs_rosetta() {
     ! arch -x86_64 /usr/bin/true 2>/dev/null
 }
 
-# The latest version of each tool, its download, and the download's
-# SHA-256. evermeet.cx publishes GPG signatures but no SHA-256, so its
-# downloads have none. aria2's have one if GitHub has a digest or
-# ARIA2_SUMS has it.
+# The latest version of each tool, its download, and the download's SHA-256 if
+# there is one. evermeet.cx doesn't publish any, and aria2's come from GitHub
+# or ARIA2_SUMS.
 typeset -gA latest=() latest_url=() latest_sha=()
 # The sources looked up so far, with 1 for those that worked.
 typeset -gA looked_up=()
 
-# lookup SOURCE: find the latest versions at SOURCE, once per run. Fails if
-# that didn't work; the log says why.
+# lookup SOURCE: find the latest versions at SOURCE, once per run.
 lookup() {
     if (( ! ${+looked_up[$1]} )); then
         log_note "looking up the latest versions at $1"
@@ -676,8 +661,8 @@ lookup_evermeet() {
 typeset -g work_dir=''
 typeset -gi use_sudo=0
 
-# download_tool TOOL: download the latest TOOL into a folder of its own, check
-# its SHA-256 if it has one, and set REPLY to the file.
+# download_tool TOOL: download the latest TOOL, check its SHA-256 if it has
+# one, and set REPLY to the file.
 download_tool() {
     local tool=$1 url=$latest_url[$1] sha=$latest_sha[$1] got
     local dir=$work_dir/$tool
@@ -697,9 +682,8 @@ download_tool() {
     typeset -g REPLY=$file
 }
 
-# install_plugin: download the latest plugin, check it's a plugin, and replace
-# PLUGIN_DIR with it. Files the new version no longer has don't stay behind.
-# The old copy goes in the temporary folder, to be deleted with it.
+# install_plugin: download the latest plugin and replace the whole folder with
+# it, so no files of the old version stay behind.
 install_plugin() {
     download_tool $PLUGIN || return 1
     local file=$REPLY dir=${REPLY:h}
@@ -719,7 +703,7 @@ install_plugin() {
 }
 
 # install_tool TOOL: download the latest TOOL, check it, and move it into
-# place. Run as a step, so its output goes to the log.
+# place.
 install_tool() {
     local tool=$1 file dir
     if [[ $tool == $PLUGIN ]]; then
@@ -775,8 +759,7 @@ install_tool() {
 #   unknown      the latest version couldn't be found
 typeset -gA plan=() had=()
 
-# plan_tool TOOL: decide what to do with TOOL, looking up the latest
-# version when it's needed.
+# plan_tool TOOL: decide what to do with TOOL.
 plan_tool() {
     local tool=$1 source
     local -i rc
@@ -864,8 +847,8 @@ apply_tool() {
 # What went wrong during the run, for the summary at the end.
 typeset -ga problems=()
 
-# install_run: install what's missing, or with --update, also update what's
-# out of date, then sum up.
+# install_run: install what's missing, and with --update, also update what's
+# out of date.
 install_run() {
     local tool
     local -F start=$EPOCHREALTIME
@@ -921,9 +904,8 @@ install_run() {
     return 0
 }
 
-# finish START RETRY DONE...: end the run that began at START. If there were
-# problems, lists them, says how to try again with RETRY, and fails.
-# Otherwise prints the DONE lines, the first after "Done in 2m 5s.".
+# finish START RETRY DONE...: print the DONE lines, or if there were problems,
+# list them, say how to try again with RETRY, and fail.
 finish() {
     local took=$(ui_duration $(( EPOCHREALTIME - $1 ))) retry=$2 line
     shift 2
@@ -957,18 +939,16 @@ finish() {
 typeset -gr DOWNLOADER_REPO=Mahir007/yt-dlp_macos
 typeset -gr DOWNLOADER_PATH=src/youtube-downloader-pro-standalone.command
 typeset -gr DOWNLOADER_NAME='YouTube Downloader Pro.command'
-# yt-dlp's config, saved with YouTube Downloader Pro, where yt-dlp looks
-# for it.
+# yt-dlp's config, saved with YouTube Downloader Pro.
 typeset -gr CONFIG_PATH=src/yt-dlp.conf
 typeset -gr CONFIG_FILE=$CONFIG_HOME/yt-dlp/config
 
 # The download, until downloader_save or config_save has read it.
 typeset -g downloader_tmp=''
 
-# repo_url PATH: print where to download PATH in the repository from: the
-# release's tag, which for a pre-release is its version without the
-# +<commit>, the commit a CI build was made from, or main for the script in
-# the repository.
+# repo_url PATH: print the URL of PATH in the repository, at the tag or commit
+# this copy of the script is from. A pre-release's tag is its version without
+# the +<commit>.
 repo_url() {
     local ref=v${SETUP_VERSION%%+*}
     if [[ $SETUP_VERSION == *-dev ]]; then
@@ -979,14 +959,12 @@ repo_url() {
     print -r -- "https://raw.githubusercontent.com/$DOWNLOADER_REPO/$ref/$1"
 }
 
-# downloader_url: print where to download YouTube Downloader Pro from.
 downloader_url() {
     repo_url $DOWNLOADER_PATH
 }
 
-# downloader_offer: ask whether to save YouTube Downloader Pro, and where.
-# Only asks when there's someone to answer and a Mac screen to show Finder's
-# dialog on.
+# downloader_offer: ask whether to save YouTube Downloader Pro, and where, if
+# there's someone to answer.
 downloader_offer() {
     (( opts[dry_run] || opts[yes] )) && return 0
     { ui_can_ask && (( $+commands[osascript] )) } || return 0
@@ -1009,8 +987,8 @@ downloader_offer() {
     print -r -- "Open $(ui_path "$file") from Finder to start it."
 }
 
-# downloader_choose: show Finder's save dialog, starting in ~/Downloads, and
-# print the file chosen. Fails if it's cancelled.
+# downloader_choose: show Finder's save dialog and print the file chosen.
+# Fails if it's cancelled.
 downloader_choose() {
     local dir=$HOME/Downloads file
     [[ -d $dir ]] || dir=$HOME
@@ -1030,8 +1008,7 @@ EOF
     print -r -- $file
 }
 
-# downloader_save FILE: download YouTube Downloader Pro and save it as
-# FILE, as steps.
+# downloader_save FILE: download YouTube Downloader Pro and save it as FILE.
 downloader_save() {
     local file=$1 text
     local -i got=0
@@ -1082,9 +1059,9 @@ finder_hide_extension() {
     xattr -wx com.apple.FinderInfo $hex $1
 }
 
-# config_existing: print the first user config yt-dlp would read, if there
-# is one. yt-dlp reads only that one, so a config saved in CONFIG_FILE
-# could hide one further down the list.
+# config_existing: print the user config yt-dlp would read, if there is one.
+# It reads only the first it finds, so a new one in CONFIG_FILE could hide
+# another.
 config_existing() {
     local file
     for file in $CONFIG_HOME/yt-dlp.conf $CONFIG_HOME/yt-dlp/config{,.txt} \
@@ -1097,10 +1074,8 @@ config_existing() {
     return 1
 }
 
-# config_save: download yt-dlp's config and save it as CONFIG_FILE, in a
-# section of its own, unless yt-dlp has a user config already. Without
-# aria2c in BIN_DIR, its --downloader aria2c line is commented out, though
-# yt-dlp would fall back to its own downloader.
+# config_save: save yt-dlp's config as CONFIG_FILE, unless yt-dlp has one
+# already. Without aria2c, its --downloader aria2c line is commented out.
 config_save() {
     local text old nl=$'\n'
     local -i got=0
@@ -1143,8 +1118,8 @@ config_save() {
     ui_ok "$(ui_path "$CONFIG_FILE")" saved
 }
 
-# downloader_target: print where --downloader saves: the path given with
-# it, or ~/Downloads. A folder gets the file's usual name in it.
+# downloader_target: print where --downloader saves: the path given with it,
+# or ~/Downloads.
 downloader_target() {
     local file=${opts[output]:-$HOME/Downloads}
     # A ~ after --downloader= isn't expanded by the shell.
@@ -1158,8 +1133,7 @@ downloader_target() {
     print -r -- $file
 }
 
-# cmd_downloader: save YouTube Downloader Pro only, without installing
-# anything.
+# cmd_downloader: only save YouTube Downloader Pro.
 cmd_downloader() {
     local file=$(downloader_target)
     if [[ -e $file ]] && (( ! opts[yes] && ! opts[dry_run] )); then
@@ -1228,11 +1202,9 @@ typeset -gra CLI_SPEC=(
     'V'    '-version=V'
 )
 
-# cli_downloader_path ARGS...: take the path out of --downloader PATH,
-# --downloader=PATH or -d PATH into opts[output], and set reply to the other
-# ARGS. zparseopts can't do this itself: it only takes an optional value
-# from the same word. The word after --downloader is its path unless it
-# starts with -, as the script has no other arguments.
+# cli_downloader_path ARGS...: put --downloader's path in opts[output], and
+# the other ARGS in reply. zparseopts can't do this: it only takes an optional
+# value from the same word. The next word is the path unless it starts with -.
 cli_downloader_path() {
     typeset -ga reply=()
     local word

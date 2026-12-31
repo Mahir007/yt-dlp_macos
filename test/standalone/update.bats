@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-# Updating with the standalone script's --update.
 
 setup() {
     load helper

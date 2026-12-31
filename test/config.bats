@@ -1,6 +1,4 @@
 #!/usr/bin/env bats
-# The setup-yt-dlp lines in ~/.zshrc, and MacPorts' `port select`.
-#
 # The code passed to in_script is zsh, expanded by zsh:
 # shellcheck disable=SC2016
 
@@ -14,14 +12,12 @@ teardown() {
     common_teardown
 }
 
-# block LINE...: print a setup-yt-dlp block holding LINEs.
 block() {
     printf '%s\n' '# >>> setup-yt-dlp >>>' \
         '# Added by setup-yt-dlp.zsh. Its --uninstall option removes these lines.' \
         "$@" '# <<< setup-yt-dlp <<<'
 }
 
-# zshrc_is: fail unless ~/.zshrc is byte for byte what's on stdin.
 zshrc_is() {
     diff -u - "$ZSHRC"
 }

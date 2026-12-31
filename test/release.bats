@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-# The release archive and notes, from .github/scripts.
 
 setup() {
     load test_helper/common
@@ -13,7 +12,6 @@ teardown() {
     common_teardown
 }
 
-# package VERSION: build the archives for VERSION into $BATS_TEST_TMPDIR/dist.
 package() {
     (cd "$ROOT" && .github/scripts/package.sh "$1" "$BATS_TEST_TMPDIR/dist")
 }
@@ -22,7 +20,6 @@ needs_gnu_tar() {
     tar --version 2>/dev/null | grep -q 'GNU tar' || skip "packaging needs GNU tar, as on the release runner"
 }
 
-# commit SUBJECT FILE: commit a change to FILE in the current repo.
 commit() {
     mkdir -p "$(dirname "$2")"
     echo "$1" >>"$2"
@@ -95,17 +92,14 @@ commit() {
     done
 }
 
-# The link after each commit in the notes, as a regular expression. The
-# backticks are part of the Markdown.
+# The backticks are part of the Markdown.
 # shellcheck disable=SC2016
 link='\(\[`[0-9a-f]{7}`\]\(https://github\.com/me/repo/commit/[0-9a-f]{40}\)\)'
 
-# notes TAG SHA256FILE...: write the notes for TAG in the current repo.
 notes() {
     "$ROOT/.github/scripts/release-notes.sh" "$1" me/repo "${@:2}"
 }
 
-# new_repo: make an empty repo in $BATS_TEST_TMPDIR/repo and go into it.
 new_repo() {
     git init -q "$BATS_TEST_TMPDIR/repo"
     cd "$BATS_TEST_TMPDIR/repo" || return

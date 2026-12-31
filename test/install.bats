@@ -1,6 +1,4 @@
 #!/usr/bin/env bats
-# Installing, and the state file that records what was installed.
-#
 # The code passed to in_script is zsh, expanded by zsh:
 # shellcheck disable=SC2016
 
@@ -14,12 +12,10 @@ teardown() {
     common_teardown
 }
 
-# recorded: print the state file without its header lines.
 recorded() {
     grep -v -e '^#' -e '^format=' "$STATE"
 }
 
-# installs: print the install commands the fakes ran.
 installs() {
     grep -E '^(brew install|sudo -n port -N install|python3 -m pip install)' "$FAKE_STATE/calls"
 }

@@ -1,6 +1,4 @@
 #!/usr/bin/env bats
-# Installing yt-dlp_macos, ffmpeg and ffprobe with the standalone script.
-#
 # The code passed to in_script is zsh, expanded by zsh:
 # shellcheck disable=SC2016
 

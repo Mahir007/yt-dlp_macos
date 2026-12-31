@@ -1,11 +1,4 @@
 #!/bin/bash
-# A fake Homebrew Python, for pip and `-m site --user-base`. Installed
-# packages are files in $FAKE_STATE/pip holding their version, and
-# $FAKE_STATE/pip-deps/NAME lists what NAME requires. Installing requests
-# also installs certifi and urllib3, as its dependencies. Every call is
-# logged to $FAKE_STATE/calls. Creating $FAKE_STATE/fail/NAME makes
-# installing NAME fail. $FAKE_STATE/pip-latest/NAME holds a newer version
-# for `pip install -U`.
 set -u
 state=$FAKE_STATE/pip deps=$FAKE_STATE/pip-deps
 echo "python3 $*" >>"$FAKE_STATE/calls"
@@ -23,8 +16,6 @@ action=$3 name=${!#}
 # pip install NAME==VERSION
 name=${name%%==*}
 
-# required_by NAME: the installed packages that require NAME, as pip show
-# lists them.
 required_by() {
     local file needers=()
     for file in "$state"/*; do

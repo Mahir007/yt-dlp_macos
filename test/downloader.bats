@@ -1,6 +1,4 @@
 #!/usr/bin/env bats
-# Saving YouTube Downloader Pro, filled in from src/youtube-downloader-pro.command.
-#
 # The code passed to in_script is zsh, expanded by zsh:
 # shellcheck disable=SC2016
 
@@ -16,8 +14,6 @@ setup() {
     setup_curl_again
 }
 
-# setup_curl_again: a curl that "downloads" the template or yt-dlp's config,
-# $TEMPLATE and $CONFIG, and notes the URL it was given for the template.
 setup_curl_again() {
     stub curl 'out= url=
 while (($#)); do
@@ -39,8 +35,8 @@ teardown() {
     common_teardown
 }
 
-# bash4: print a bash 4 or later, which the saved script needs. On macOS the
-# bash running the tests is often /bin/bash 3.2, so try Homebrew's too.
+# On macOS the bash running the tests is often /bin/bash 3.2, so try
+# Homebrew's too.
 bash4() {
     local candidate
     for candidate in "$BASH" /opt/homebrew/bin/bash /usr/local/bin/bash; do
@@ -53,21 +49,18 @@ bash4() {
     return 1
 }
 
-# use_manager homebrew|macports: the fake manager, with bash in its prefix.
-# A bash 4 from this machine stands in for it, or failing that the bash
-# running the tests.
+# A bash 4 from this machine stands in for the manager's, or failing that the
+# bash running the tests.
 use_manager() {
     use_fake "$1"
     PREFIX=$BATS_TEST_TMPDIR/$1
     ln -s "$(bash4 || echo "$BASH")" "$PREFIX/bin/bash"
 }
 
-# save MANAGER: save the downloader to $SAVED with MANAGER's values.
 save() {
     in_script "ui_init; opts[manager]=$1; pm_init; downloader_save \$HOME/Downloads/yt.command"
 }
 
-# answer INPUT CODE: in_script_tty CODE, typing INPUT into the terminal.
 answer() {
     # shellcheck disable=SC2059  # INPUT holds escapes such as \n
     printf "$1" | in_script_tty "$2" | tr -d '\r'
@@ -134,10 +127,7 @@ MANAGER=macports"
     assert_output "PREFIX=$BATS_TEST_TMPDIR/it\\'s"
 }
 
-# run_homebrew [YTDLP [EJS]]: save the downloader for Homebrew, with yt-dlp
-# 1.0 and yt-dlp-ejs 1.0 installed and YTDLP and EJS the latest, and run it.
-# Quits at the menu. With FAIL=NAME, updating NAME fails, and Enter goes on
-# to the menu.
+# With FAIL=NAME, updating NAME fails, and Enter goes on to the menu.
 run_homebrew() {
     use_manager homebrew
     [[ -z ${FAIL-} ]] || fake_fails "$FAIL"
@@ -195,10 +185,7 @@ run_homebrew() {
     refute_output --partial 'Invalid selection.'
 }
 
-# run_macports VERSION [INPUT]: save the downloader for MacPorts, with yt-dlp
-# 1.0 and yt-dlp-ejs 1.0 installed, and run it while ports.macports.org
-# says yt-dlp's version is VERSION, or is down without one. Types INPUT,
-# by default q to quit at the menu.
+# Without a VERSION, ports.macports.org is down.
 run_macports() {
     use_manager macports
     fake_installed port yt-dlp

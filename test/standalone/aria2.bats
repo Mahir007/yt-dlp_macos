@@ -1,6 +1,4 @@
 #!/usr/bin/env bats
-# aria2c, which the standalone script installs with --optional.
-#
 # The code passed to in_script is zsh, expanded by zsh:
 # shellcheck disable=SC2016
 
