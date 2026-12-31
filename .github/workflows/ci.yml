@@ -119,8 +119,13 @@ jobs:
   # The checks a user's Mac would make: macOS's tar extracts the archives,
   # and the scripts in them start and say their version.
   check:
+    name: check (${{ matrix.os }})
     needs: build
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 5
     steps:
       - uses: actions/download-artifact@v8
