@@ -1,7 +1,4 @@
 #!/usr/bin/env bats
-# Starting the standalone script, its options, and the checks it makes
-# before doing anything.
-#
 # The code passed to in_script is zsh, expanded by zsh:
 # shellcheck disable=SC2016
 

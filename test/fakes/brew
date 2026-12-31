@@ -1,11 +1,4 @@
 #!/bin/bash
-# A fake Homebrew. Installed formulae are files in $FAKE_STATE/brew holding
-# their version. $FAKE_STATE/brew-deps/NAME lists what NAME depends on, and
-# $FAKE_STATE/brew-requested/NAME marks a formula installed on request, not
-# as a dependency. Installing ffmpeg also installs libvpx and x265, as its
-# dependencies. Every call is logged to $FAKE_STATE/calls. Creating
-# $FAKE_STATE/fail/NAME makes installing or uninstalling NAME fail.
-# $FAKE_STATE/brew-latest/NAME holds a newer version for `brew upgrade`.
 set -u
 state=$FAKE_STATE/brew deps=$FAKE_STATE/brew-deps requested=$FAKE_STATE/brew-requested
 echo "brew $*" >>"$FAKE_STATE/calls"
@@ -25,7 +18,6 @@ installed() {
     [[ -f $state/$1 ]]
 }
 
-# dependents NAME: the installed formulae that depend on NAME.
 dependents() {
     local file
     for file in "$state"/*; do

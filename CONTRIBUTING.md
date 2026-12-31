@@ -16,7 +16,7 @@ make lint
 
 `make test` uses `/bin/zsh`. To test another zsh, pass its path: `make test ZSH=/opt/homebrew/bin/zsh`. `make test-setup` and `make test-standalone` run the tests for one script. `make lint` needs shellcheck.
 
-The tests run the script with a temporary `HOME` and a `PATH` of only the fakes, `/usr/bin` and `/bin`, so they don't change the machine they run on or use its own package managers. The standalone script's tests download from a folder of files through the fake `curl`, and install into a temporary folder. The tests that fake a terminal need python3, and the ones for the release archive need GNU tar, so they're skipped on macOS.
+The tests run the script with a temporary `HOME` and a `PATH` of only the fakes, `/usr/bin` and `/bin`, so they don't change the machine they run on or use its own package managers. The fakes keep their state in `$FAKE_STATE`: a file for each installed package, and a log of every call in `calls`. A file named `fail/NAME` makes installing or uninstalling NAME fail. The standalone script's tests download from a folder of files through the fake `curl`, and install into a temporary folder. The tests that fake a terminal need python3, and the ones for the release archive need GNU tar, so they're skipped on macOS.
 
 ## zsh 5.8 and 5.7.1
 

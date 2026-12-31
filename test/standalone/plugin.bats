@@ -1,7 +1,4 @@
 #!/usr/bin/env bats
-# Installing and updating the yt-dlp-apple-webkit-jsi plugin with the
-# standalone script.
-#
 # The code passed to stub is bash, expanded by the stub:
 # shellcheck disable=SC2016
 

@@ -1,6 +1,4 @@
 #!/usr/bin/env bats
-# Choosing between Homebrew and MacPorts, and their package operations.
-#
 # The code passed to in_script is zsh, expanded by zsh:
 # shellcheck disable=SC2016
 
@@ -13,7 +11,6 @@ teardown() {
     common_teardown
 }
 
-# answer INPUT CODE: in_script_tty CODE, typing INPUT into the terminal.
 # The terminal's \r\n line endings become \n.
 answer() {
     set -o pipefail

@@ -53,10 +53,9 @@ check_dependencies() {
     fi
 }
 
-# Print "NAME INSTALLED LATEST" for each of yt-dlp and yt-dlp-ejs whose
-# version on ports.macports.org differs from the one installed. Unlike `port
-# selfupdate`, this needs no password. Fails if it couldn't find a latest
-# version.
+# Print "NAME INSTALLED LATEST" for yt-dlp and yt-dlp-ejs if
+# ports.macports.org has a newer version. Unlike `port selfupdate`, this needs
+# no password.
 macports_outdated() {
     local name installed latest
     local -i rc=0
@@ -96,8 +95,7 @@ heading() {
 }
 
 # update_homebrew: upgrade yt-dlp with brew and yt-dlp-ejs with pip, and say
-# what changed. Their own output is shown only if they fail, and so is
-# this function's status.
+# what changed. Their own output is shown only if they fail.
 update_homebrew() {
     local old_ytdlp old_ejs new_ytdlp new_ejs out
     local -i failed=0

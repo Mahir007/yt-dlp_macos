@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-# --status.
 
 setup() {
     load test_helper/common

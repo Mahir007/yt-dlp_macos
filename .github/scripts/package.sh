@@ -1,10 +1,4 @@
 #!/bin/bash
-# package.sh VERSION [DIR]: build the archives for VERSION, such as 1.0.0,
-# 1.0.0-beta.1+1a2b3c4 or 0.0.0-dev+1a2b3c4, in DIR (default dist): setup-yt-dlp.tar.xz and
-# setup-yt-dlp-standalone.tar.xz, each holding its script and LICENSE with
-# no folder around them, and their SHA-256s in NAME.tar.xz.sha256. The
-# scripts in the repository say their version is 0.0.0-dev; the copies in
-# the archives get VERSION. Needs GNU tar. Run from the top of the repo.
 set -euo pipefail
 
 version=$1
@@ -20,7 +14,6 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# package NAME: build NAME.tar.xz from src/NAME.zsh.
 package() {
     local name=$1 script=src/$1.zsh dir=$work/$1
     mkdir "$dir"

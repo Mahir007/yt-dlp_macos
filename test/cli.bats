@@ -1,6 +1,4 @@
 #!/usr/bin/env bats
-# Command-line parsing, --help and --version.
-#
 # The code passed to in_script is zsh, expanded by zsh:
 # shellcheck disable=SC2016
 
